@@ -1,7 +1,9 @@
 from datetime import date, datetime, timezone
+import os
 import re
 import secrets
 
+import psycopg
 from flask import Flask, jsonify, request
 
 
@@ -125,6 +127,247 @@ def generate_order_id():
     return f"FM-{stamp}-{suffix}"
 
 
+def generate_product_id():
+    suffix = secrets.token_hex(4).upper()
+    return f"FM-P-{suffix}"
+
+
+ORDERS = []
+
+PRODUCTS = [
+    {
+        "product_id": "FM-P-LECHON01",
+        "name": "Whole Lechon",
+        "description": "Celebration-ready roasted pork with crisp skin and flavorful meat.",
+        "price": 8500,
+        "available_quantity": 10,
+        "category": "Lechon",
+        "image": "assets/images/products/whole-lechon.webp",
+        "seller_name": "Food Market",
+        "seller_phone": "09610414212",
+        "seller_email": "joefellato215@gmail.com",
+        "seller_messenger": "https://www.facebook.com/share/1A9dtjy3Hp/",
+        "location": "Cebu, Philippines",
+        "fulfillment": ["Pickup", "Delivery"],
+        "available": True,
+    },
+    {
+        "product_id": "FM-P-BELLY01",
+        "name": "Lechon Belly",
+        "description": "Rich, tender, and packed with flavor for smaller gatherings.",
+        "price": 2800,
+        "available_quantity": 15,
+        "category": "Lechon",
+        "image": "assets/images/products/lechon-belly.webp",
+        "seller_name": "Food Market",
+        "seller_phone": "09610414212",
+        "seller_email": "joefellato215@gmail.com",
+        "seller_messenger": "https://www.facebook.com/share/1A9dtjy3Hp/",
+        "location": "Cebu, Philippines",
+        "fulfillment": ["Pickup", "Delivery"],
+        "available": True,
+    },
+]
+
+
+ALLOWED_PRODUCT_CATEGORIES = {
+    "Lechon",
+    "Party Trays",
+    "Packages",
+    "Other",
+}
+
+ALLOWED_PRODUCT_FULFILLMENT = {
+    "Pickup",
+    "Delivery",
+    "Pickup / Delivery",
+}
+
+
+def validate_product(payload):
+    if not isinstance(payload, dict):
+        return None, "Invalid product request."
+
+    name = clean_string(payload.get("name"), 120)
+    description = clean_string(payload.get("description"), 500)
+    seller_name = clean_string(payload.get("seller_name"), 120)
+    seller_phone = clean_string(payload.get("seller_phone"), 40)
+    seller_email = clean_string(payload.get("seller_email"), 160)
+    seller_messenger = clean_string(payload.get("seller_messenger"), 300)
+    location = clean_string(payload.get("location"), 200)
+    category = clean_string(payload.get("category"), 60)
+    image = clean_string(payload.get("image"), 300)
+
+    raw_images = payload.get("images")
+
+    if raw_images is None:
+        images = [image] if image else []
+    elif isinstance(raw_images, list):
+        images = [
+            clean_string(value, 300)
+            for value in raw_images
+            if isinstance(value, str) and clean_string(value, 300)
+        ]
+    else:
+        return None, "Product images must be provided as a list."
+
+    if len(images) > 8:
+        return None, "A product can have up to 8 photos."
+
+    if not image and images:
+        image = images[0]
+
+    if not name:
+        return None, "Food name is required."
+
+    if not description:
+        return None, "Food description is required."
+
+    if not seller_name:
+        return None, "Seller name is required."
+
+    if not seller_phone:
+        return None, "Seller phone number is required."
+
+    phone_compact = re.sub(r"[\s().+\-]", "", seller_phone)
+
+    if not re.fullmatch(r"\d{7,20}", phone_compact):
+        return None, "Please provide a valid seller phone number."
+
+    if seller_email and (
+        "@" not in seller_email
+        or "." not in seller_email.split("@")[-1]
+    ):
+        return None, "Please provide a valid seller email address."
+
+    if seller_messenger and not (
+        seller_messenger.startswith("https://m.me/")
+        or seller_messenger.startswith("https://www.facebook.com/")
+    ):
+        return None, "Please provide a valid seller Messenger URL."
+
+    if not location:
+        return None, "Seller location is required."
+
+    if category not in ALLOWED_PRODUCT_CATEGORIES:
+        return None, "Please select a valid product category."
+
+    try:
+        price = float(payload.get("price"))
+    except (TypeError, ValueError):
+        return None, "Price must be a valid number."
+
+    if price < 0 or price > 10000000:
+        return None, "Price must be between 0 and 10000000."
+
+    try:
+        available_quantity = int(payload.get("available_quantity", 0))
+    except (TypeError, ValueError):
+        return None, "Available quantity must be a whole number."
+
+    if available_quantity < 0 or available_quantity > 1000000:
+        return None, "Available quantity must be between 0 and 1000000."
+
+    fulfillment = payload.get("fulfillment", "Pickup / Delivery")
+
+    if isinstance(fulfillment, list):
+        fulfillment = [
+            clean_string(value, 40)
+            for value in fulfillment
+            if isinstance(value, str)
+        ]
+    else:
+        fulfillment = [clean_string(fulfillment, 40)]
+
+    if not fulfillment or any(
+        value not in ALLOWED_PRODUCT_FULFILLMENT
+        for value in fulfillment
+    ):
+        return None, "Please provide a valid fulfillment option."
+
+    available = payload.get("available", True)
+
+    if not isinstance(available, bool):
+        return None, "Available must be true or false."
+
+    return {
+        "product_id": generate_product_id(),
+        "name": name,
+        "description": description,
+        "price": round(price, 2),
+        "available_quantity": available_quantity,
+        "category": category,
+        "image": image,
+        "images": images,
+        "seller_name": seller_name,
+        "seller_phone": seller_phone,
+        "seller_email": seller_email,
+        "seller_messenger": seller_messenger,
+        "location": location,
+        "fulfillment": fulfillment,
+        "available": available,
+    }, None
+
+
+def get_database_url():
+    return os.environ.get("DATABASE_URL", "").strip()
+
+
+def persist_order(order_id, order):
+    database_url = get_database_url()
+
+    if not database_url:
+        return False
+
+    with psycopg.connect(database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                '''
+                INSERT INTO orders (
+                    order_id,
+                    status,
+                    name,
+                    phone,
+                    email,
+                    order_type,
+                    product,
+                    quantity,
+                    event_date,
+                    fulfillment,
+                    message
+                )
+                VALUES (
+                    %s,
+                    %s,
+                    %s,
+                    %s,
+                    %s,
+                    %s,
+                    %s,
+                    %s,
+                    %s,
+                    %s,
+                    %s
+                )
+                ''',
+                (
+                    order_id,
+                    "NEW",
+                    order["name"],
+                    order["phone"],
+                    order["email"] or None,
+                    order["type"],
+                    order["product"],
+                    order["quantity"],
+                    order["date"] or None,
+                    order["fulfillment"],
+                    order["message"] or None,
+                ),
+            )
+
+    return True
+
+
 @app.after_request
 def add_security_headers(response):
     response.headers["Cache-Control"] = "no-store"
@@ -138,6 +381,48 @@ def request_too_large(error):
         success=False,
         error="Request is too large.",
     ), 413
+
+
+@app.route("/api/products", methods=["GET"])
+def products_get():
+    return jsonify(
+        success=True,
+        count=len(PRODUCTS),
+        products=PRODUCTS,
+    ), 200
+
+
+@app.route("/api/products", methods=["POST"])
+def products_create():
+    if not request.is_json:
+        return jsonify(
+            success=False,
+            error="Request body must be JSON.",
+        ), 400
+
+    payload = request.get_json(silent=True)
+
+    if payload is None:
+        return jsonify(
+            success=False,
+            error="Request body must be valid JSON.",
+        ), 400
+
+    product, error = validate_product(payload)
+
+    if error:
+        return jsonify(
+            success=False,
+            error=error,
+        ), 400
+
+    PRODUCTS.append(product)
+
+    return jsonify(
+        success=True,
+        message="Food item added to the development menu.",
+        product=product,
+    ), 201
 
 
 @app.route("/api/orders", methods=["GET"])
@@ -174,8 +459,29 @@ def create_order():
 
     order_id = generate_order_id()
 
-    # Phase 7-B.2 intentionally does not persist orders yet.
-    # Database persistence is Phase 7-C.
+    database_url = get_database_url()
+
+    if database_url:
+        try:
+            persisted = persist_order(order_id, order)
+        except psycopg.Error:
+            return jsonify(
+                success=False,
+                error="We couldn't save your inquiry right now. Please try again.",
+            ), 503
+
+        if not persisted:
+            return jsonify(
+                success=False,
+                error="Order service is not configured.",
+            ), 503
+    else:
+        ORDERS.append({
+            "order_id": order_id,
+            "status": "NEW",
+            **order,
+        })
+
     response = {
         "success": True,
         "order_id": order_id,

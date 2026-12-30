@@ -57,26 +57,320 @@ window.addEventListener("scroll", () => {
   }
 }, { passive: true });
 
-// Order inquiry form. Online submission is not connected yet.
+// Order inquiry form. Sends validated requests to the Food Market API.
 const orderForm = document.querySelector("#order-form");
 const formNote = document.querySelector("#form-note");
 
-document.querySelectorAll(".product-card .text-link[data-product]").forEach((link) => {
-  link.addEventListener("click", () => {
-    const productField = orderForm?.querySelector('[name="product"]');
-    const product = link.dataset.product;
+const bindProductLinks = () => {
+  document.querySelectorAll(".product-card .text-link[data-product]").forEach((link) => {
+    link.addEventListener("click", () => {
+      const productField = orderForm?.querySelector('[name="product"]');
+      const product = link.dataset.product;
 
-    if (productField && product) {
-      productField.value = product;
-    }
+      if (productField && product) {
+        productField.value = product;
+      }
+    });
   });
-});
+};
 
-orderForm?.addEventListener("submit", (event) => {
+bindProductLinks();
+
+const loadMenuFromAPI = async () => {
+  const productGrid = document.querySelector(".product-grid");
+
+  if (!productGrid) return;
+
+  try {
+    const response = await fetch("/api/products", {
+      method: "GET",
+      headers: {
+        "Accept": "application/json"
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error("Menu API unavailable.");
+    }
+
+    const result = await response.json();
+
+    if (!result.success || !Array.isArray(result.products) || !result.products.length) {
+      throw new Error("Menu API returned no products.");
+    }
+
+    const escapeHTML = (value) => {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    };
+
+    const formatPrice = (value) => {
+      const price = Number(value);
+
+      if (!Number.isFinite(price) || price <= 0) {
+        return "Ask for a quote";
+      }
+
+      return `From ₱${price.toLocaleString("en-PH")}`;
+    };
+
+    const cards = result.products.map((product, index) => {
+      const name = escapeHTML(product.name || "Food Item");
+      const description = escapeHTML(
+        product.description || "Prepared with care for your table."
+      );
+      const category = escapeHTML(product.category || "MENU");
+      const productImages = Array.isArray(product.images) && product.images.length
+        ? product.images
+        : [product.image || "assets/images/products/whole-lechon.webp"];
+
+      const imageList = productImages
+        .slice(0, 8)
+        .map((value) => String(value || "").trim())
+        .filter(Boolean);
+
+      if (!imageList.length) {
+        imageList.push("assets/images/products/whole-lechon.webp");
+      }
+
+      const image = escapeHTML(imageList[0]);
+
+      const fulfillment = escapeHTML(
+        product.fulfillment || "Pickup / Delivery"
+      );
+      const availableQuantity = Number(product.available_quantity);
+
+      const availability = Number.isFinite(availableQuantity) && availableQuantity >= 0
+        ? `${availableQuantity} available`
+        : fulfillment;
+
+      const productName = escapeHTML(product.name || "Food Item");
+      const sellerNameDisplay = escapeHTML(product.seller_name || "Seller");
+      const sellerLocationDisplay = escapeHTML(product.location || "");
+
+      const galleryImages = imageList.map((imageSrc, imageIndex) => `
+        <button
+          type="button"
+          class="product-gallery-thumb${imageIndex === 0 ? " is-active" : ""}"
+          data-gallery-image="${escapeHTML(imageSrc)}"
+          aria-label="View ${name} photo ${imageIndex + 1}"
+        >
+          <img
+            src="${escapeHTML(imageSrc)}"
+            alt="${name} photo ${imageIndex + 1}"
+            loading="lazy"
+            decoding="async"
+          >
+        </button>
+      `).join("");
+
+      return `
+        <article class="product-card reveal visible">
+          <div class="food-placeholder product-food p${(index % 4) + 1}">
+            <img
+              class="product-main-image"
+              src="${image}"
+              alt="${name}"
+              loading="lazy"
+              decoding="async"
+            >
+          </div>
+          ${imageList.length > 1 ? `
+            <div class="product-gallery" aria-label="${name} photos">
+              ${galleryImages}
+            </div>
+          ` : ""}
+          <div class="product-info">
+            <span class="tag">${category}</span>
+            <h3>${name}</h3>
+            <p>${description}</p>
+            <div class="product-seller">
+              <strong>${sellerNameDisplay}</strong>
+              ${sellerLocationDisplay ? `<span>${sellerLocationDisplay}</span>` : ""}
+            </div>
+            <div class="product-meta">
+              <strong>${formatPrice(product.price)}</strong>
+              <span>${availability}</span>
+            </div>
+            <div class="product-order-actions">
+              <a
+                href="#order"
+                class="text-link"
+                data-product="${productName}"
+              >Order Form ↗</a>
+              <button
+                type="button"
+                class="text-link product-direct-order"
+                data-product="${productName}"
+                data-price="${escapeHTML(product.price)}"
+                data-seller-name="${escapeHTML(product.seller_name || "")}"
+                data-seller-phone="${escapeHTML(product.seller_phone || "")}"
+                data-seller-email="${escapeHTML(product.seller_email || "")}"
+                data-seller-messenger="${escapeHTML(product.seller_messenger || "")}"
+              >Order Now ↗</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    productGrid.innerHTML = cards;
+
+    productGrid.querySelectorAll(".product-gallery-thumb").forEach((thumb) => {
+      thumb.addEventListener("click", () => {
+        const card = thumb.closest(".product-card");
+        const mainImage = card?.querySelector(".product-main-image");
+        const imageSource = thumb.dataset.galleryImage;
+
+        if (!mainImage || !imageSource) return;
+
+        mainImage.src = imageSource;
+
+        card.querySelectorAll(".product-gallery-thumb").forEach((item) => {
+          item.classList.remove("is-active");
+        });
+
+        thumb.classList.add("is-active");
+      });
+    });
+
+    bindProductLinks();
+    bindDirectOrderButtons();
+  } catch (error) {
+    // Keep the existing static menu as the safe frontend fallback.
+  }
+};
+
+
+const bindDirectOrderButtons = () => {
+  document.querySelectorAll(".product-direct-order").forEach((button) => {
+    button.addEventListener("click", () => {
+      const product = button.dataset.product || "Food Item";
+      const sellerName = button.dataset.sellerName || "Seller";
+      const sellerPhone = button.dataset.sellerPhone || "";
+      const sellerEmail = button.dataset.sellerEmail || "";
+      const sellerMessenger = button.dataset.sellerMessenger || "";
+
+      const message = [
+        "Hello, I found your food item on Food Market.",
+        "",
+        `Product: ${product}`,
+        "Quantity: 1",
+        "",
+        "Please confirm availability, final price, and order details."
+      ].join("\n");
+
+      const encodedMessage = encodeURIComponent(message);
+      const actions = [];
+
+      if (sellerMessenger) {
+        actions.push(
+          `<a class="btn btn-primary" href="${sellerMessenger}" target="_blank" rel="noopener">Facebook</a>`
+        );
+      }
+
+      if (sellerEmail) {
+        const subject = encodeURIComponent(`Food Market Order — ${product}`);
+        actions.push(
+          `<a class="btn btn-primary" href="mailto:${sellerEmail}?subject=${subject}&body=${encodedMessage}">Email</a>`
+        );
+      }
+
+      if (sellerPhone) {
+        actions.push(
+          `<a class="btn btn-primary" href="sms:${sellerPhone}?body=${encodedMessage}">SMS</a>`
+        );
+      }
+
+      actions.push(
+        `<a class="btn btn-primary" href="#order" data-product="${product.replace(/"/g, "&quot;")}">Order Form</a>`
+      );
+
+      const existing = document.querySelector(".direct-order-panel");
+      if (existing) existing.remove();
+
+      const panel = document.createElement("div");
+      panel.className = "direct-order-panel";
+      panel.innerHTML = `
+        <div class="direct-order-inner">
+          <span class="tag">ORDER NOW</span>
+          <h3>${product}</h3>
+          <p>Contact ${sellerName} directly or use the simple order form.</p>
+          <div class="direct-order-actions">${actions.join("")}</div>
+          <small>${sellerPhone ? `Seller phone: ${sellerPhone}` : "Seller contact available through the options above."}</small>
+        </div>
+      `;
+
+      document.body.appendChild(panel);
+
+      panel.querySelector('[href="#order"]')?.addEventListener("click", () => {
+        const productField = orderForm?.querySelector('[name="product"]');
+        if (productField) productField.value = product;
+        panel.remove();
+      });
+    });
+  });
+};
+
+bindDirectOrderButtons();
+
+loadMenuFromAPI();
+
+orderForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const name = new FormData(orderForm).get("name") || "there";
-  formNote.textContent = `Thanks, ${name}! Your inquiry is prepared, but online submission is not connected yet. Please use the phone or email shown here to confirm your order.`;
-  formNote.style.color = "#c85c22";
+
+  if (!formNote) return;
+
+  const formData = new FormData(orderForm);
+  const payload = Object.fromEntries(formData.entries());
+
+  payload.quantity = Number(payload.quantity || 1);
+
+  formNote.textContent = "Sending your inquiry...";
+  formNote.style.color = "";
+
+  const submitButton = orderForm.querySelector('button[type="submit"]');
+
+  if (submitButton) {
+    submitButton.disabled = true;
+  }
+
+  try {
+    const response = await fetch("/api/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || "Unable to submit your inquiry.");
+    }
+
+    formNote.textContent =
+      `Thank you, ${payload.name || "there"}! Your inquiry has been received. ` +
+      `Reference: ${result.order_id}. Status: ${result.status}.`;
+
+    formNote.style.color = "#c85c22";
+  } catch (error) {
+    formNote.textContent =
+      error.message ||
+      "We couldn't submit your inquiry right now. Please use the phone or email shown here to contact Food Market.";
+
+    formNote.style.color = "#b33a2f";
+  } finally {
+    if (submitButton) {
+      submitButton.disabled = false;
+    }
+  }
 });
 
 /* ==================================================
