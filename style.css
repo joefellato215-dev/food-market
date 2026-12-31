@@ -714,7 +714,7 @@ textarea:focus-visible{
 /* ---------- KINETIC HERO TYPOGRAPHY ---------- */
 
 .hero-copy h1{
-  overflow:hidden;
+  overflow:visible;
 }
 
 .hero-copy h1,
