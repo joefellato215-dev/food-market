@@ -76,10 +76,6 @@ const bindProductLinks = () => {
 
 bindProductLinks();
 
-window.addEventListener("food-market-local-product-added", () => {
-  loadMenuFromAPI();
-});
-
 const loadMenuFromAPI = async () => {
   const productGrid = document.querySelector(".product-grid");
 
@@ -103,23 +99,7 @@ const loadMenuFromAPI = async () => {
       throw new Error("Menu API returned no products.");
     }
 
-    let localProducts = [];
-
-    try {
-      const stored = JSON.parse(
-        localStorage.getItem("foodMarketSellerProducts") || "[]"
-      );
-
-      if (Array.isArray(stored)) {
-        localProducts = stored.filter(
-          (product) => product && typeof product === "object"
-        );
-      }
-    } catch (storageError) {
-      console.warn("Unable to read local seller products:", storageError);
-    }
-
-    const products = [...result.products, ...localProducts];
+    const products = result.products;
 
     const escapeHTML = (value) => {
       return String(value ?? "")
@@ -870,13 +850,7 @@ orderForm?.addEventListener("submit", async (event) => {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    if (!selectedFiles.length) {
-      status.textContent = "Please add at least one product photo.";
-      fileInput.focus();
-      return;
-    }
-
-    status.textContent = "Preparing your product...";
+    status.textContent = "Submitting your product for review...";
 
     const formData = new FormData(form);
 
@@ -885,63 +859,52 @@ orderForm?.addEventListener("submit", async (event) => {
       description: String(formData.get("description") || "").trim(),
       price: Number(formData.get("price") || 0),
       category: String(formData.get("category") || "").trim(),
-      available_quantity: Number(formData.get("available_quantity") || 1),
-      fulfillment: "Pickup",
-      available: true,
-      seller_name: String(formData.get("seller_name") || "").trim(),
-      location: String(formData.get("location") || "").trim(),
-      seller_phone: String(formData.get("seller_phone") || "").trim(),
-      seller_email: String(formData.get("seller_email") || "").trim(),
-      seller_messenger: String(formData.get("seller_messenger") || "").trim()
+      available_quantity: Number(
+        formData.get("available_quantity") || 1
+      ),
+      fulfillment: "Pickup"
     };
 
     try {
-      const images = await Promise.all(
-        selectedFiles.map((file) => new Promise((resolve, reject) => {
-          const reader = new FileReader();
-
-          reader.addEventListener("load", () => {
-            resolve(String(reader.result || ""));
-          });
-
-          reader.addEventListener("error", reject);
-          reader.readAsDataURL(file);
-        }))
-      );
-
-      product.images = images;
-      product.image = images[0];
-
-      const stored = JSON.parse(
-        localStorage.getItem("foodMarketSellerProducts") || "[]"
-      );
-
-      stored.push({
-        ...product,
-        id: `LOCAL-${Date.now()}`
+      const response = await fetch("/api/products", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify(product)
       });
 
-      localStorage.setItem(
-        "foodMarketSellerProducts",
-        JSON.stringify(stored)
-      );
+      let result = null;
+
+      try {
+        result = await response.json();
+      } catch (parseError) {
+        result = null;
+      }
+
+      if (!response.ok || !result || !result.success) {
+        throw new Error(
+          result && result.error
+            ? result.error
+            : "Unable to submit your product right now."
+        );
+      }
 
       status.textContent =
-        "Product saved on this device. It is ready for the shared catalog phase.";
-
-      window.dispatchEvent(
-        new CustomEvent("food-market-local-product-added", {
-          detail: product
-        })
-      );
+        "Product submitted for review. Photos are not uploaded yet.";
 
       form.reset();
       selectedFiles = [];
       preview.innerHTML = "";
     } catch (error) {
-      console.error("Seller product photo processing failed:", error);
+      console.error("Seller product submission failed:", error);
+
       status.textContent =
-        "The photos could not be prepared. Please try again.";
+        error instanceof Error
+          ? error.message
+          : "Unable to submit your product right now.";
     }
   });
 })();
