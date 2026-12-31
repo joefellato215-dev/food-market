@@ -984,10 +984,82 @@ def seller_me():
 
 @app.route("/api/products", methods=["GET"])
 def products_get():
+    products = list(PRODUCTS)
+
+    try:
+        with connect_database() as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    p.product_id,
+                    p.name,
+                    p.description,
+                    p.price,
+                    p.available_quantity,
+                    p.category,
+                    p.fulfillment,
+                    p.available,
+                    s.name AS seller_name,
+                    s.phone AS seller_phone,
+                    s.email AS seller_email,
+                    s.messenger_url AS seller_messenger,
+                    s.location AS location
+                FROM products AS p
+                INNER JOIN sellers AS s
+                    ON s.seller_id = p.seller_id
+                WHERE p.status = 'APPROVED'
+                  AND p.available = 1
+                ORDER BY p.created_at DESC
+                """
+            ).fetchall()
+
+            existing_ids = {
+                product.get("product_id")
+                for product in products
+            }
+
+            for row in rows:
+                if row["product_id"] in existing_ids:
+                    continue
+
+                try:
+                    fulfillment = json.loads(row["fulfillment"])
+                except (TypeError, json.JSONDecodeError):
+                    fulfillment = ["Pickup / Delivery"]
+
+                if not isinstance(fulfillment, list):
+                    fulfillment = [str(fulfillment)]
+
+                products.append(
+                    {
+                        "product_id": row["product_id"],
+                        "name": row["name"],
+                        "description": row["description"],
+                        "price": row["price"],
+                        "available_quantity": row["available_quantity"],
+                        "category": row["category"],
+                        "image": "",
+                        "images": [],
+                        "seller_name": row["seller_name"],
+                        "seller_phone": row["seller_phone"],
+                        "seller_email": row["seller_email"] or "",
+                        "seller_messenger": row["seller_messenger"] or "",
+                        "location": row["location"],
+                        "fulfillment": fulfillment,
+                        "available": bool(row["available"]),
+                    }
+                )
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to load products right now.",
+        ), 503
+
     return jsonify(
         success=True,
-        count=len(PRODUCTS),
-        products=PRODUCTS,
+        count=len(products),
+        products=products,
     ), 200
 
 
