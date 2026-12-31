@@ -602,6 +602,210 @@ orderForm?.addEventListener("submit", async (event) => {
 })();
 
 /* =========================================================
+   PHASE 13-I-K — SELLER AUTHENTICATION
+   ========================================================= */
+
+(() => {
+  const loginForm = document.querySelector("#seller-login-form");
+  const registerForm = document.querySelector("#seller-register-form");
+  const authenticated = document.querySelector("#seller-authenticated");
+  const authenticatedName = document.querySelector("#seller-authenticated-name");
+  const authenticatedEmail = document.querySelector("#seller-authenticated-email");
+  const logoutButton = document.querySelector("#seller-logout-button");
+  const status = document.querySelector("#seller-auth-status");
+  const switches = document.querySelectorAll(".seller-auth-switch");
+
+  if (
+    !loginForm ||
+    !registerForm ||
+    !authenticated ||
+    !authenticatedName ||
+    !authenticatedEmail ||
+    !logoutButton ||
+    !status
+  ) {
+    return;
+  }
+
+  const setStatus = (message) => {
+    status.textContent = message;
+  };
+
+  const setMode = (mode) => {
+    const registerMode = mode === "register";
+
+    loginForm.hidden = registerMode;
+    registerForm.hidden = !registerMode;
+
+    setStatus("");
+  };
+
+  const setAuthenticatedState = (seller) => {
+    const isAuthenticated = Boolean(seller);
+
+    loginForm.hidden = isAuthenticated;
+    registerForm.hidden = true;
+    authenticated.hidden = !isAuthenticated;
+
+    if (isAuthenticated) {
+      authenticatedName.textContent = seller.name || "Seller";
+      authenticatedEmail.textContent = seller.email || "";
+      setStatus("You are signed in and can submit products for review.");
+    } else {
+      authenticatedName.textContent = "";
+      authenticatedEmail.textContent = "";
+    }
+  };
+
+  const requestJSON = async (url, options = {}) => {
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      ...options,
+      headers: {
+        "Accept": "application/json",
+        ...(options.body ? {"Content-Type": "application/json"} : {}),
+        ...(options.headers || {})
+      }
+    });
+
+    let result = null;
+
+    try {
+      result = await response.json();
+    } catch {
+      result = null;
+    }
+
+    return {
+      response,
+      result
+    };
+  };
+
+  const loadCurrentSeller = async () => {
+    try {
+      const {response, result} = await requestJSON("/api/auth/me");
+
+      if (response.ok && result?.authenticated && result?.seller) {
+        setAuthenticatedState(result.seller);
+        return;
+      }
+
+      setAuthenticatedState(null);
+    } catch (error) {
+      console.warn("Unable to verify seller session:", error);
+      setAuthenticatedState(null);
+    }
+  };
+
+  switches.forEach((button) => {
+    button.addEventListener("click", () => {
+      setMode(button.dataset.authMode || "login");
+    });
+  });
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const formData = new FormData(loginForm);
+
+    const email = String(formData.get("email") || "").trim();
+    const password = String(formData.get("password") || "");
+
+    setStatus("Signing in...");
+
+    try {
+      const {response, result} = await requestJSON("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email,
+          password
+        })
+      });
+
+      if (!response.ok) {
+        setStatus(
+          result?.error || "Unable to sign in. Please check your details."
+        );
+        return;
+      }
+
+      await loadCurrentSeller();
+      loginForm.reset();
+    } catch (error) {
+      console.error("Seller login failed:", error);
+      setStatus("Unable to sign in right now. Please try again.");
+    }
+  });
+
+  registerForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const formData = new FormData(registerForm);
+
+    const payload = {
+      name: String(formData.get("name") || "").trim(),
+      location: String(formData.get("location") || "").trim(),
+      phone: String(formData.get("phone") || "").trim(),
+      email: String(formData.get("email") || "").trim(),
+      messenger_url: String(formData.get("messenger_url") || "").trim(),
+      password: String(formData.get("password") || "")
+    };
+
+    setStatus("Creating your seller account...");
+
+    try {
+      const {response, result} = await requestJSON("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        setStatus(
+          result?.error || "Unable to create the seller account."
+        );
+        return;
+      }
+
+      registerForm.reset();
+      setMode("login");
+
+      setStatus(
+        result?.message ||
+        "Seller account created. It is awaiting approval before you can sign in."
+      );
+    } catch (error) {
+      console.error("Seller registration failed:", error);
+      setStatus("Unable to create the account right now. Please try again.");
+    }
+  });
+
+  logoutButton.addEventListener("click", async () => {
+    setStatus("Signing out...");
+
+    try {
+      const {response, result} = await requestJSON("/api/auth/logout", {
+        method: "POST"
+      });
+
+      if (!response.ok) {
+        setStatus(result?.error || "Unable to sign out.");
+        return;
+      }
+
+      setAuthenticatedState(null);
+      setMode("login");
+      setStatus(result?.message || "Signed out.");
+    } catch (error) {
+      console.error("Seller logout failed:", error);
+      setStatus("Unable to sign out right now.");
+    }
+  });
+
+  loadCurrentSeller();
+})();
+
+/* =========================================================
    PHASE 9-B-R3 — SELLER DASHBOARD
    ========================================================= */
 

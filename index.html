@@ -236,9 +236,167 @@
             <h2>Sell your food with us.</h2>
           </div>
           <p>
-            Add your food, your photos, and your contact details.
-            No registration or subscription required.
+            Create a seller account, then submit your food for review.
+            Approved products can appear in the shared catalog.
           </p>
+        </div>
+
+        <div class="seller-auth-card reveal" id="seller-auth-card">
+          <div class="seller-auth-copy">
+            <span class="tag">SELLER ACCOUNT</span>
+            <h3 id="seller-auth-title">Sign in to manage your products.</h3>
+            <p id="seller-auth-description">
+              Create a free seller account or sign in to submit products for review.
+            </p>
+          </div>
+
+          <div class="seller-auth-status" id="seller-auth-status" aria-live="polite"></div>
+
+          <div class="seller-auth-forms">
+            <form id="seller-login-form" class="seller-auth-form">
+              <label>
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  maxlength="160"
+                  autocomplete="email"
+                  required
+                  placeholder="you@example.com"
+                >
+              </label>
+
+              <label>
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  minlength="8"
+                  maxlength="128"
+                  autocomplete="current-password"
+                  required
+                  placeholder="Your password"
+                >
+              </label>
+
+              <button class="btn btn-primary" type="submit">
+                Sign In
+              </button>
+
+              <button
+                class="btn btn-ghost seller-auth-switch"
+                type="button"
+                data-auth-mode="register"
+              >
+                Create Seller Account
+              </button>
+            </form>
+
+            <form id="seller-register-form" class="seller-auth-form" hidden>
+              <div class="form-row">
+                <label>
+                  Seller / Business Name
+                  <input
+                    type="text"
+                    name="name"
+                    maxlength="120"
+                    autocomplete="organization"
+                    required
+                    placeholder="Your name or business name"
+                  >
+                </label>
+
+                <label>
+                  Location
+                  <input
+                    type="text"
+                    name="location"
+                    maxlength="160"
+                    autocomplete="address-level2"
+                    required
+                    placeholder="City / Area"
+                  >
+                </label>
+              </div>
+
+              <div class="form-row">
+                <label>
+                  Phone
+                  <input
+                    type="tel"
+                    name="phone"
+                    maxlength="40"
+                    autocomplete="tel"
+                    required
+                    placeholder="09XXXXXXXXX"
+                  >
+                </label>
+
+                <label>
+                  Email
+                  <input
+                    type="email"
+                    name="email"
+                    maxlength="160"
+                    autocomplete="email"
+                    required
+                    placeholder="you@example.com"
+                  >
+                </label>
+              </div>
+
+              <label>
+                Facebook / Messenger
+                <input
+                  type="url"
+                  name="messenger_url"
+                  maxlength="300"
+                  placeholder="https://www.facebook.com/..."
+                >
+              </label>
+
+              <label>
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  minlength="8"
+                  maxlength="128"
+                  autocomplete="new-password"
+                  required
+                  placeholder="At least 8 characters"
+                >
+              </label>
+
+              <button class="btn btn-primary" type="submit">
+                Create Seller Account
+              </button>
+
+              <button
+                class="btn btn-ghost seller-auth-switch"
+                type="button"
+                data-auth-mode="login"
+              >
+                Already have an account? Sign In
+              </button>
+            </form>
+
+            <div id="seller-authenticated" class="seller-authenticated" hidden>
+              <div class="seller-authenticated-copy">
+                <span class="tag">SIGNED IN</span>
+                <h3 id="seller-authenticated-name">Seller</h3>
+                <p id="seller-authenticated-email"></p>
+              </div>
+
+              <button
+                class="btn btn-ghost"
+                id="seller-logout-button"
+                type="button"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="seller-dashboard-card reveal">

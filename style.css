@@ -2586,3 +2586,184 @@ textarea:focus-visible{
   .location-grid{gap:32px}
   .faq-grid{gap:40px}
 }
+/* PHASE 13-I-K — SELLER AUTHENTICATION STYLING */
+
+.seller-auth-card{
+  margin:0 0 24px;
+  padding:30px;
+  border:1px solid var(--line);
+  border-radius:24px;
+  background:linear-gradient(145deg,#fffdf9,#fff8ef);
+  box-shadow:0 15px 45px rgba(59,33,21,.07);
+}
+
+.seller-auth-copy{
+  margin-bottom:24px;
+}
+
+.seller-auth-copy .tag{
+  display:inline-block;
+  margin-bottom:10px;
+  color:var(--orange);
+  font-size:10px;
+  font-weight:900;
+  letter-spacing:.14em;
+}
+
+.seller-auth-copy h3{
+  margin:0 0 8px;
+  color:var(--brown);
+  font-family:"Playfair Display",serif;
+  font-size:clamp(25px,3vw,34px);
+  line-height:1.15;
+}
+
+.seller-auth-copy p{
+  max-width:650px;
+  margin:0;
+  color:var(--muted);
+  font-size:13px;
+}
+
+.seller-auth-form{
+  display:grid;
+  gap:4px;
+}
+
+.seller-auth-form[hidden],
+.seller-authenticated[hidden]{
+  display:none;
+}
+
+.seller-auth-form .form-row{
+  margin:0;
+}
+
+.seller-auth-form label{
+  margin-bottom:16px;
+}
+
+.seller-auth-actions{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-top:4px;
+}
+
+.seller-auth-actions .btn{
+  flex:0 0 auto;
+}
+
+.seller-auth-switch{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:8px;
+}
+
+.seller-auth-switch button{
+  appearance:none;
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  padding:7px 0;
+  font:inherit;
+  font-size:11px;
+  font-weight:800;
+  cursor:pointer;
+  transition:color .2s ease;
+}
+
+.seller-auth-switch button:hover,
+.seller-auth-switch button:focus-visible{
+  color:var(--orange);
+}
+
+.seller-auth-status{
+  min-height:20px;
+  margin:14px 0 0;
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.5;
+}
+
+.seller-auth-status.is-error{
+  color:#a33b28;
+}
+
+.seller-auth-status.is-success{
+  color:#4c6b3c;
+}
+
+.seller-authenticated{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  padding:18px 20px;
+  border:1px solid rgba(200,92,34,.16);
+  border-radius:18px;
+  background:#fff;
+}
+
+.seller-authenticated-copy{
+  min-width:0;
+}
+
+.seller-authenticated-copy strong{
+  display:block;
+  margin-bottom:3px;
+  color:var(--brown);
+  font-size:14px;
+}
+
+.seller-authenticated-copy span{
+  display:block;
+  overflow-wrap:anywhere;
+  color:var(--muted);
+  font-size:11px;
+}
+
+.seller-authenticated .btn{
+  flex-shrink:0;
+}
+
+@media(max-width:600px){
+  .seller-auth-card{
+    padding:22px 18px;
+    border-radius:20px;
+  }
+
+  .seller-auth-copy{
+    margin-bottom:20px;
+  }
+
+  .seller-auth-copy h3{
+    font-size:28px;
+  }
+
+  .seller-auth-form .form-row{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:0;
+  }
+
+  .seller-auth-actions{
+    display:grid;
+    grid-template-columns:1fr;
+  }
+
+  .seller-auth-actions .btn{
+    width:100%;
+  }
+
+  .seller-authenticated{
+    align-items:stretch;
+    flex-direction:column;
+    gap:14px;
+  }
+
+  .seller-authenticated .btn{
+    width:100%;
+  }
+}

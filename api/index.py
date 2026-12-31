@@ -550,6 +550,9 @@ def initialize_database():
         connection.commit()
 
 
+initialize_database()
+
+
 def persist_order(order_id, order):
     initialize_database()
 
