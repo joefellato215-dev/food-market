@@ -1346,3 +1346,1223 @@ textarea:focus-visible{
     width: 100%;
   }
 }
+
+/* =========================================================
+   PHASE 10-B — PREMIUM OCCASIONS
+   ========================================================= */
+
+.occasions{
+  background:var(--brown);
+  color:var(--white);
+  overflow:hidden;
+}
+
+.occasions .eyebrow{
+  color:#f3c875;
+}
+
+.occasions .section-heading > p{
+  color:rgba(255,255,255,.72);
+}
+
+.occasion-grid{
+  display:grid;
+  grid-template-columns:1.35fr 1fr 1fr;
+  gap:18px;
+}
+
+.occasion-card{
+  min-width:0;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:var(--radius);
+  background:rgba(255,255,255,.055);
+  box-shadow:0 20px 55px rgba(0,0,0,.14);
+  transition:transform .25s ease,background .25s ease,border-color .25s ease;
+}
+
+.occasion-card:hover{
+  transform:translateY(-5px);
+  background:rgba(255,255,255,.08);
+  border-color:rgba(255,255,255,.18);
+}
+
+.occasion-card-large{
+  grid-row:span 2;
+}
+
+.occasion-image{
+  position:relative;
+  height:220px;
+  overflow:hidden;
+  background:var(--brown2);
+}
+
+.occasion-card-large .occasion-image{
+  height:320px;
+}
+
+.occasion-image img{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  transition:transform .5s cubic-bezier(.22,1,.36,1);
+}
+
+.occasion-card:hover .occasion-image img{
+  transform:scale(1.045);
+}
+
+.occasion-content{
+  padding:24px;
+}
+
+.occasion-content .tag{
+  color:#f3c875;
+}
+
+.occasion-content h3{
+  margin:.65rem 0 .6rem;
+  color:var(--white);
+  font-family:"Playfair Display",serif;
+  font-size:26px;
+  line-height:1.15;
+}
+
+.occasion-content p{
+  margin:0 0 1.1rem;
+  color:rgba(255,255,255,.7);
+}
+
+.occasions .text-link{
+  color:#f3c875;
+}
+
+@media(max-width:1024px){
+  .occasion-grid{
+    grid-template-columns:1fr 1fr;
+  }
+
+  .occasion-card-large{
+    grid-row:auto;
+    grid-column:span 2;
+  }
+
+  .occasion-card-large .occasion-image{
+    height:300px;
+  }
+}
+
+@media(max-width:600px){
+  .occasion-grid{
+    grid-template-columns:1fr;
+  }
+
+  .occasion-card-large{
+    grid-column:auto;
+  }
+
+  .occasion-image,
+  .occasion-card-large .occasion-image{
+    height:240px;
+  }
+
+  .occasion-content{
+    padding:20px;
+  }
+
+  .occasion-content h3{
+    font-size:24px;
+  }
+}
+
+/* =========================================================
+   PHASE 10-C-R4 — PREMIUM FULLSCREEN NAVIGATION
+   ========================================================= */
+
+@media (max-width: 1024px){
+
+  .nav{
+    position:relative;
+    z-index:1000;
+  }
+
+  .menu-toggle{
+    position:relative;
+    z-index:1002;
+    width:56px;
+    height:56px;
+    min-width:56px;
+    padding:0;
+    border:1px solid rgba(243,200,117,.38);
+    border-radius:50%;
+    background:rgba(61,31,16,.94);
+    color:transparent;
+    font-size:0;
+    display:grid;
+    place-items:center;
+    box-shadow:0 12px 30px rgba(0,0,0,.18);
+    transition:
+      background .25s ease,
+      border-color .25s ease,
+      transform .25s ease;
+  }
+
+  .menu-toggle::before,
+  .menu-toggle::after{
+    content:"";
+    position:absolute;
+    width:25px;
+    height:2px;
+    border-radius:999px;
+    background:#f3c875;
+    transition:
+      transform .28s ease,
+      top .28s ease,
+      background .25s ease;
+  }
+
+  .menu-toggle::before{
+    top:21px;
+  }
+
+  .menu-toggle::after{
+    top:32px;
+  }
+
+  .menu-toggle[aria-expanded="true"]{
+    background:#f3c875;
+    border-color:#f3c875;
+    transform:rotate(0);
+  }
+
+  .menu-toggle[aria-expanded="true"]::before{
+    top:27px;
+    background:#4a2414;
+    transform:rotate(45deg);
+  }
+
+  .menu-toggle[aria-expanded="true"]::after{
+    top:27px;
+    background:#4a2414;
+    transform:rotate(-45deg);
+  }
+
+  .nav-links{
+    position:fixed;
+    inset:0;
+    z-index:1001;
+
+    width:100%;
+    height:100dvh;
+    min-height:100vh;
+    margin:0;
+    padding:
+      112px
+      max(28px, calc((100vw - 1160px) / 2))
+      105px;
+
+    display:flex;
+    flex-direction:column;
+    justify-content:flex-start;
+    align-items:stretch;
+    gap:0;
+
+    overflow-y:auto;
+    overscroll-behavior:contain;
+
+    background:
+      radial-gradient(
+        circle at 85% 15%,
+        rgba(174,76,31,.18),
+        transparent 30%
+      ),
+      linear-gradient(
+        145deg,
+        #1d0f0a 0%,
+        #2b140c 52%,
+        #140a07 100%
+      );
+
+    opacity:0;
+    visibility:hidden;
+    pointer-events:none;
+    transform:translateY(-18px);
+
+    transition:
+      opacity .28s ease,
+      visibility .28s ease,
+      transform .38s cubic-bezier(.22,1,.36,1);
+  }
+
+  .nav-links::before{
+    content:"FOOD MARKET\A PREPARED FOR GOOD MOMENTS";
+    white-space:pre;
+    display:block;
+    margin-bottom:22px;
+    padding-bottom:20px;
+    border-bottom:1px solid rgba(255,255,255,.12);
+
+    color:rgba(255,255,255,.42);
+    font-size:10px;
+    font-weight:700;
+    letter-spacing:.22em;
+    line-height:1.8;
+  }
+
+  .nav-links::after{
+    content:"CEBU • PHILIPPINES\A QUALITY FOOD FOR CELEBRATIONS, GATHERINGS, AND EVERYDAY MOMENTS.";
+    white-space:pre;
+    display:block;
+    margin-top:auto;
+    padding-top:22px;
+    border-top:1px solid rgba(255,255,255,.1);
+
+    color:rgba(255,255,255,.38);
+    font-size:9px;
+    font-weight:700;
+    letter-spacing:.14em;
+    line-height:1.8;
+  }
+
+  .nav-links.open{
+    opacity:1;
+    visibility:visible;
+    pointer-events:auto;
+    transform:translateY(0);
+  }
+
+  .nav-links a{
+    position:relative;
+
+    display:grid;
+    grid-template-columns:54px 1fr;
+    align-items:center;
+
+    min-height:62px;
+    padding:10px 0;
+
+    border-bottom:1px solid rgba(255,255,255,.1);
+
+    color:#fff8ed;
+    text-decoration:none;
+
+    font-family:"Playfair Display",serif;
+    font-size:clamp(28px, 7vw, 52px);
+    font-weight:700;
+    line-height:1;
+
+    letter-spacing:-.035em;
+
+    transition:
+      color .2s ease,
+      padding-left .25s ease,
+      opacity .2s ease;
+  }
+
+  .nav-links a::before{
+    content:counter(nav-item, decimal-leading-zero);
+    counter-increment:nav-item;
+
+    color:rgba(243,200,117,.62);
+    font-family:inherit;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.12em;
+    line-height:1;
+  }
+
+  .nav-links{
+    counter-reset:nav-item;
+  }
+
+  .nav-links a:hover,
+  .nav-links a:focus-visible{
+    color:#f3c875;
+    padding-left:8px;
+  }
+
+  .nav-links .nav-order{
+    margin-top:0;
+    color:#f3c875;
+  }
+
+  .nav-links .nav-order::after{
+    content:"↗";
+    margin-left:auto;
+    padding-right:4px;
+
+    font-family:Arial,sans-serif;
+    font-size:24px;
+    font-weight:400;
+    letter-spacing:0;
+  }
+
+  body:has(.nav-links.open){
+    overflow:hidden;
+  }
+}
+
+@media (max-width:600px){
+
+  .nav-links{
+    padding:
+      96px
+      24px
+      82px;
+  }
+
+  .nav-links::before{
+    margin-bottom:14px;
+    padding-bottom:15px;
+    font-size:9px;
+  }
+
+  .nav-links a{
+    grid-template-columns:42px 1fr;
+    min-height:58px;
+    padding:9px 0;
+
+    font-size:clamp(27px, 8.6vw, 40px);
+  }
+
+  .nav-links a::before{
+    font-size:10px;
+  }
+
+  .nav-links::after{
+    padding-top:16px;
+    font-size:8px;
+    letter-spacing:.11em;
+  }
+
+  .menu-toggle{
+    width:52px;
+    height:52px;
+    min-width:52px;
+  }
+}
+
+/* =========================================================
+   PHASE 10-D-R3 — PREMIUM PRODUCT CATALOG REFINEMENT
+   ========================================================= */
+
+.products .product-grid{
+  align-items:stretch;
+}
+
+.products .product-card{
+  display:flex;
+  flex-direction:column;
+  background:#fff;
+  border:1px solid rgba(86,48,25,.11);
+  border-radius:26px;
+  box-shadow:0 12px 32px rgba(67,37,20,.06);
+  overflow:hidden;
+}
+
+.products .product-food{
+  height:250px;
+  flex:0 0 250px;
+  background:#ead6bd;
+}
+
+.products .product-food img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:center;
+}
+
+.products .product-info{
+  display:flex;
+  flex:1;
+  flex-direction:column;
+  padding:24px;
+}
+
+.products .product-info .tag{
+  display:inline-flex;
+  align-self:flex-start;
+  align-items:center;
+  min-height:24px;
+  padding:5px 9px;
+  border:1px solid rgba(200,92,34,.16);
+  border-radius:999px;
+  background:rgba(200,92,34,.055);
+  color:var(--orange);
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.14em;
+}
+
+.products .product-info h3{
+  margin:13px 0 8px;
+  font-size:27px;
+  line-height:1.1;
+  letter-spacing:-.02em;
+}
+
+.products .product-info > p{
+  flex:1;
+  margin:0 0 20px;
+  min-height:0;
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.7;
+}
+
+.products .product-meta{
+  align-items:end;
+  gap:12px;
+  margin-top:auto;
+  padding-top:16px;
+  border-top:1px solid rgba(86,48,25,.1);
+}
+
+.products .product-meta strong{
+  color:var(--brown);
+  font-size:15px;
+  line-height:1.2;
+}
+
+.products .product-meta span{
+  color:var(--muted);
+  font-size:10px;
+  line-height:1.35;
+}
+
+.products .product-card .text-link{
+  margin-top:18px;
+  font-size:12px;
+  font-weight:800;
+  letter-spacing:.01em;
+}
+
+@media(max-width:1024px){
+  .products .product-food{
+    height:230px;
+    flex-basis:230px;
+  }
+
+  .products .product-info{
+    padding:21px;
+  }
+}
+
+@media(max-width:600px){
+  .products .product-grid{
+    gap:16px;
+  }
+
+  .products .product-food{
+    height:245px;
+    flex-basis:245px;
+  }
+
+  .products .product-info{
+    padding:21px;
+  }
+
+  .products .product-info h3{
+    font-size:25px;
+  }
+
+  .products .product-info > p{
+    font-size:13px;
+    line-height:1.65;
+  }
+}
+
+/* =========================================================
+   PHASE 10-E-R2 — PREMIUM SELLER PANEL REFINEMENT
+   ========================================================= */
+
+.seller-dashboard{
+  position:relative;
+  overflow:hidden;
+  background:
+    radial-gradient(circle at 8% 18%, rgba(221,139,55,.10), transparent 30%),
+    linear-gradient(180deg,#fff8ee 0%,#fffdf9 100%);
+}
+
+.seller-dashboard-card{
+  position:relative;
+  border:1px solid rgba(86,48,25,.12);
+  border-radius:30px;
+  background:rgba(255,255,255,.96);
+  box-shadow:
+    0 18px 55px rgba(67,37,20,.08),
+    0 3px 12px rgba(67,37,20,.04);
+}
+
+.seller-form-section{
+  position:relative;
+  gap:20px;
+  padding:28px 0 32px;
+}
+
+.seller-form-section:first-child{
+  padding-top:4px;
+}
+
+.seller-form-section .tag{
+  display:inline-flex;
+  align-items:center;
+  align-self:flex-start;
+  min-height:26px;
+  padding:5px 10px;
+  border:1px solid rgba(200,92,34,.16);
+  border-radius:999px;
+  background:rgba(200,92,34,.055);
+  color:var(--orange);
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.14em;
+}
+
+.seller-form-section label{
+  gap:9px;
+}
+
+.seller-form-section input,
+.seller-form-section select,
+.seller-form-section textarea{
+  border-color:rgba(86,48,25,.14);
+  border-radius:14px;
+  background:#fffdfa;
+  transition:
+    border-color .2s ease,
+    box-shadow .2s ease,
+    background .2s ease;
+}
+
+.seller-form-section input:hover,
+.seller-form-section select:hover,
+.seller-form-section textarea:hover{
+  border-color:rgba(177,91,32,.3);
+}
+
+.seller-form-section input:focus,
+.seller-form-section select:focus,
+.seller-form-section textarea:focus{
+  border-color:rgba(177,91,32,.65);
+  background:#fff;
+  box-shadow:0 0 0 4px rgba(177,91,32,.08);
+}
+
+.seller-photo-picker{
+  min-height:150px;
+  place-content:center;
+  padding:30px;
+  border:1.5px dashed rgba(177,91,32,.38);
+  border-radius:20px;
+  background:
+    radial-gradient(circle at 50% 0%,rgba(243,200,117,.12),transparent 55%),
+    #fffaf3;
+  transition:
+    border-color .2s ease,
+    background .2s ease,
+    transform .2s ease;
+}
+
+.seller-photo-picker:hover{
+  border-color:rgba(177,91,32,.62);
+  background:#fff8ee;
+}
+
+.seller-photo-picker-title{
+  font-size:17px;
+  letter-spacing:-.01em;
+}
+
+.seller-photo-picker-copy{
+  max-width:420px;
+  margin:0 auto;
+  line-height:1.6;
+}
+
+.seller-photo-preview{
+  margin-top:2px;
+}
+
+.seller-photo-preview-item{
+  border-color:rgba(86,48,25,.12);
+  border-radius:15px;
+  box-shadow:0 7px 18px rgba(67,37,20,.06);
+}
+
+.seller-photo-preview-item.is-primary{
+  border:2px solid var(--orange);
+  box-shadow:0 8px 20px rgba(200,92,34,.12);
+}
+
+.seller-form-note{
+  font-size:12px;
+  line-height:1.6;
+}
+
+.seller-dashboard-actions{
+  align-items:center;
+  padding-top:4px;
+}
+
+.seller-dashboard-actions .btn-dark{
+  box-shadow:0 10px 24px rgba(67,37,20,.14);
+}
+
+.seller-product-status{
+  padding:10px 0 0;
+  line-height:1.5;
+}
+
+@media(max-width:600px){
+  .seller-dashboard-card{
+    padding:20px;
+    border-radius:24px;
+  }
+
+  .seller-form-section{
+    gap:17px;
+    padding:24px 0 28px;
+  }
+
+  .seller-form-section:first-child{
+    padding-top:2px;
+  }
+
+  .seller-photo-picker{
+    min-height:140px;
+    padding:24px 16px;
+  }
+
+  .seller-photo-picker-title{
+    font-size:16px;
+  }
+
+  .seller-photo-preview{
+    grid-template-columns:repeat(3,1fr);
+    gap:8px;
+  }
+
+  .seller-dashboard-actions{
+    gap:10px;
+  }
+}
+
+/* =========================================================
+   PHASE 10-F-R2 — PREMIUM GALLERY REFINEMENT
+   ========================================================= */
+
+.gallery{
+  position:relative;
+  overflow:hidden;
+  background:
+    linear-gradient(180deg,#fffdf9 0%,#fff 100%);
+}
+
+.gallery-grid{
+  gap:16px;
+  grid-template-columns:1.25fr .875fr .875fr;
+  grid-template-rows:270px 270px;
+}
+
+.gallery-item{
+  position:relative;
+  min-width:0;
+  overflow:hidden;
+  border-radius:26px;
+  background:#ead6bd;
+  box-shadow:0 14px 38px rgba(67,37,20,.07);
+  isolation:isolate;
+}
+
+.gallery-item::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:2;
+  pointer-events:none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(34,20,13,0) 48%,
+      rgba(34,20,13,.08) 68%,
+      rgba(34,20,13,.62) 100%
+    );
+  opacity:.88;
+}
+
+.gallery-item::after{
+  content:"";
+  position:absolute;
+  inset:1px;
+  z-index:4;
+  pointer-events:none;
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:25px;
+}
+
+.gallery-food{
+  position:relative;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  border-radius:0;
+  transform:none;
+  transition:
+    transform .65s cubic-bezier(.22,1,.36,1),
+    filter .5s ease;
+}
+
+.gallery-food img{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:center;
+  transition:
+    transform .7s cubic-bezier(.22,1,.36,1),
+    filter .5s ease;
+}
+
+.gallery-item:hover .gallery-food,
+.gallery-item:hover .gallery-food img{
+  transform:scale(1.035);
+}
+
+.gallery-item:hover .gallery-food img{
+  filter:saturate(1.04) contrast(1.02);
+}
+
+.gallery-item.large{
+  grid-row:span 2;
+}
+
+.gallery-item.wide{
+  grid-column:2 / span 2;
+}
+
+.gallery-item .tag{
+  position:absolute;
+  left:22px;
+  bottom:22px;
+  z-index:5;
+  display:inline-flex;
+  align-items:center;
+  min-height:26px;
+  padding:6px 10px;
+  border:1px solid rgba(255,255,255,.24);
+  border-radius:999px;
+  background:rgba(48,28,18,.58);
+  color:#fff;
+  backdrop-filter:blur(8px);
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.14em;
+}
+
+.gallery-item .gallery-caption{
+  position:absolute;
+  left:22px;
+  bottom:57px;
+  z-index:5;
+  margin:0;
+  max-width:75%;
+  color:#fff;
+  font-family:"Playfair Display",serif;
+  font-size:clamp(20px,2.2vw,29px);
+  line-height:1.08;
+  text-shadow:0 3px 15px rgba(0,0,0,.24);
+}
+
+.gallery-item.large .gallery-caption{
+  max-width:72%;
+  font-size:clamp(26px,3vw,40px);
+}
+
+.gallery-item.wide .gallery-caption{
+  max-width:65%;
+}
+
+@media(max-width:1024px){
+  .gallery-grid{
+    gap:14px;
+    grid-template-columns:1fr 1fr;
+    grid-template-rows:230px 230px;
+  }
+
+  .gallery-item.large{
+    grid-row:span 2;
+  }
+
+  .gallery-item.wide{
+    grid-column:2;
+  }
+
+  .gallery-item .tag{
+    left:18px;
+    bottom:18px;
+  }
+
+  .gallery-item .gallery-caption{
+    left:18px;
+    bottom:52px;
+    max-width:80%;
+    font-size:22px;
+  }
+
+  .gallery-item.large .gallery-caption{
+    font-size:28px;
+  }
+}
+
+@media(max-width:600px){
+  .gallery-grid{
+    gap:12px;
+    grid-template-columns:1fr;
+    grid-template-rows:260px 210px 210px 210px;
+  }
+
+  .gallery-item.large,
+  .gallery-item.wide{
+    grid-row:auto;
+    grid-column:auto;
+  }
+
+  .gallery-item.large{
+    min-height:260px;
+  }
+
+  .gallery-item .tag{
+    left:16px;
+    bottom:16px;
+    min-height:24px;
+    padding:5px 9px;
+    font-size:8px;
+  }
+
+  .gallery-item .gallery-caption,
+  .gallery-item.large .gallery-caption{
+    left:16px;
+    bottom:50px;
+    max-width:82%;
+    font-size:23px;
+  }
+
+  .gallery-item.wide .gallery-caption{
+    max-width:82%;
+  }
+}
+
+@media (hover:none), (pointer:coarse){
+  .gallery-item:hover .gallery-food,
+  .gallery-item:hover .gallery-food img{
+    transform:none;
+  }
+
+  .gallery-item:hover .gallery-food img{
+    filter:none;
+  }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .gallery-food,
+  .gallery-food img{
+    transition:none;
+  }
+
+  .gallery-item:hover .gallery-food,
+  .gallery-item:hover .gallery-food img{
+    transform:none;
+  }
+}
+
+/* =========================================================
+   PHASE 10-G-R2 — PREMIUM ORDER EXPERIENCE
+   ========================================================= */
+
+.order{
+  position:relative;
+  overflow:hidden;
+  background:
+    radial-gradient(circle at 8% 20%,rgba(200,92,34,.09),transparent 30%),
+    linear-gradient(180deg,#f3e2cb 0%,#f8ead8 100%);
+}
+
+.order-grid{
+  gap:56px;
+}
+
+.order-copy{
+  position:relative;
+  padding:34px 0;
+}
+
+.order-copy::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:0;
+  width:54px;
+  height:3px;
+  border-radius:999px;
+  background:var(--orange);
+}
+
+.order-copy h2{
+  max-width:560px;
+  margin:14px 0 18px;
+  font-size:clamp(38px,4vw,56px);
+  line-height:1.02;
+  letter-spacing:-.035em;
+}
+
+.order-copy > p:not(.eyebrow){
+  max-width:520px;
+  font-size:15px;
+  line-height:1.8;
+  color:var(--muted);
+}
+
+.contact-mini{
+  max-width:360px;
+  margin-top:18px;
+  padding:13px 15px;
+  border:1px solid rgba(86,48,25,.1);
+  border-radius:16px;
+  background:rgba(255,255,255,.58);
+  box-shadow:0 8px 24px rgba(67,37,20,.045);
+  transition:
+    transform .2s ease,
+    background .2s ease,
+    border-color .2s ease;
+}
+
+.contact-mini:hover{
+  transform:translateY(-2px);
+  background:rgba(255,255,255,.78);
+  border-color:rgba(177,91,32,.2);
+}
+
+.contact-mini > span{
+  flex:0 0 40px;
+  width:40px;
+  height:40px;
+  border:1px solid rgba(200,92,34,.1);
+  background:#fff;
+}
+
+.contact-mini strong{
+  color:var(--brown);
+  font-size:14px;
+}
+
+.order-form{
+  position:relative;
+  padding:34px;
+  border:1px solid rgba(86,48,25,.1);
+  border-radius:30px;
+  background:rgba(255,255,255,.96);
+  box-shadow:
+    0 22px 60px rgba(59,33,21,.09),
+    0 4px 14px rgba(59,33,21,.04);
+}
+
+.order-form::before{
+  content:"ORDER DETAILS";
+  display:inline-flex;
+  align-items:center;
+  min-height:25px;
+  margin-bottom:22px;
+  padding:5px 10px;
+  border:1px solid rgba(200,92,34,.15);
+  border-radius:999px;
+  background:rgba(200,92,34,.055);
+  color:var(--orange);
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.14em;
+}
+
+.order-form label{
+  gap:8px;
+  margin-bottom:17px;
+  color:var(--brown);
+  font-size:11px;
+  letter-spacing:.01em;
+}
+
+.order-form input,
+.order-form select,
+.order-form textarea{
+  min-height:48px;
+  border-color:rgba(86,48,25,.13);
+  border-radius:13px;
+  background:#fffdfa;
+  color:var(--charcoal);
+  transition:
+    border-color .2s ease,
+    box-shadow .2s ease,
+    background .2s ease;
+}
+
+.order-form textarea{
+  min-height:120px;
+  line-height:1.6;
+  resize:vertical;
+}
+
+.order-form input:hover,
+.order-form select:hover,
+.order-form textarea:hover{
+  border-color:rgba(177,91,32,.28);
+}
+
+.order-form input:focus,
+.order-form select:focus,
+.order-form textarea:focus{
+  border-color:rgba(177,91,32,.65);
+  background:#fff;
+  box-shadow:0 0 0 4px rgba(177,91,32,.08);
+}
+
+.order-form .form-row{
+  gap:16px;
+}
+
+.order-form .btn.full{
+  min-height:52px;
+  margin-top:2px;
+  border-radius:14px;
+  box-shadow:0 12px 26px rgba(177,91,32,.16);
+  transition:
+    transform .2s ease,
+    box-shadow .2s ease;
+}
+
+.order-form .btn.full:hover{
+  transform:translateY(-2px);
+  box-shadow:0 15px 30px rgba(177,91,32,.21);
+}
+
+.order-form .form-note{
+  max-width:520px;
+  margin:13px auto 0;
+  line-height:1.55;
+}
+
+@media(max-width:1024px){
+  .order-grid{
+    grid-template-columns:1fr;
+    gap:32px;
+  }
+
+  .order-copy{
+    padding:0;
+  }
+
+  .order-copy h2{
+    max-width:680px;
+  }
+
+  .order-copy > p:not(.eyebrow){
+    max-width:680px;
+  }
+
+  .contact-mini{
+    display:inline-flex;
+    width:auto;
+    min-width:280px;
+    margin-right:10px;
+    margin-bottom:2px;
+  }
+
+  .order-form{
+    max-width:900px;
+    width:100%;
+    margin:0 auto;
+  }
+}
+
+@media(max-width:600px){
+  .order{
+    padding-top:82px;
+    padding-bottom:82px;
+  }
+
+  .order-grid{
+    gap:26px;
+  }
+
+  .order-copy{
+    padding:4px 0 0;
+  }
+
+  .order-copy h2{
+    font-size:38px;
+    line-height:1.04;
+  }
+
+  .order-copy > p:not(.eyebrow){
+    font-size:14px;
+    line-height:1.75;
+  }
+
+  .contact-mini{
+    display:flex;
+    width:100%;
+    min-width:0;
+    max-width:none;
+    margin-top:12px;
+    margin-right:0;
+    padding:12px 13px;
+  }
+
+  .order-form{
+    padding:22px 18px;
+    border-radius:24px;
+  }
+
+  .order-form::before{
+    margin-bottom:18px;
+  }
+
+  .order-form .form-row{
+    grid-template-columns:1fr;
+    gap:0;
+  }
+
+  .order-form label{
+    margin-bottom:15px;
+  }
+
+  .order-form input,
+  .order-form select,
+  .order-form textarea{
+    min-height:50px;
+    font-size:16px;
+  }
+
+  .order-form textarea{
+    min-height:130px;
+  }
+
+  .order-form .btn.full{
+    width:100%;
+    min-height:54px;
+  }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .contact-mini,
+  .order-form .btn.full{
+    transition:none;
+  }
+
+  .contact-mini:hover,
+  .order-form .btn.full:hover{
+    transform:none;
+  }
+}
