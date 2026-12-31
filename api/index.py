@@ -372,7 +372,35 @@ def persist_order(order_id, order):
 def add_security_headers(response):
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     return response
+
+
+@app.errorhandler(400)
+def bad_request(error):
+    return jsonify(
+        success=False,
+        error="Invalid request.",
+    ), 400
+
+
+@app.errorhandler(404)
+def not_found(error):
+    return jsonify(
+        success=False,
+        error="Not found.",
+    ), 404
+
+
+@app.errorhandler(405)
+def method_not_allowed(error):
+    return jsonify(
+        success=False,
+        error="Method not allowed.",
+    ), 405
 
 
 @app.errorhandler(413)
@@ -394,35 +422,10 @@ def products_get():
 
 @app.route("/api/products", methods=["POST"])
 def products_create():
-    if not request.is_json:
-        return jsonify(
-            success=False,
-            error="Request body must be JSON.",
-        ), 400
-
-    payload = request.get_json(silent=True)
-
-    if payload is None:
-        return jsonify(
-            success=False,
-            error="Request body must be valid JSON.",
-        ), 400
-
-    product, error = validate_product(payload)
-
-    if error:
-        return jsonify(
-            success=False,
-            error=error,
-        ), 400
-
-    PRODUCTS.append(product)
-
     return jsonify(
-        success=True,
-        message="Food item added to the development menu.",
-        product=product,
-    ), 201
+        success=False,
+        error="Product publishing is not available through the public API.",
+    ), 405
 
 
 @app.route("/api/orders", methods=["GET"])
@@ -487,7 +490,6 @@ def create_order():
         "order_id": order_id,
         "status": "NEW",
         "message": "Your inquiry has been received and is ready for review.",
-        "order": order,
     }
 
     return jsonify(response), 201
