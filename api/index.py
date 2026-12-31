@@ -317,10 +317,17 @@ DATABASE_PATH = Path(
 )
 
 
+def connect_database():
+    connection = sqlite3.connect(DATABASE_PATH)
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
 def initialize_database():
     DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    with sqlite3.connect(DATABASE_PATH) as connection:
+    with connect_database() as connection:
+
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS orders (
@@ -358,13 +365,113 @@ def initialize_database():
             "ON orders (event_date)"
         )
 
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sellers (
+                seller_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                location TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                email TEXT,
+                messenger_url TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_sellers_name "
+            "ON sellers (name)"
+        )
+
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS products (
+                product_id TEXT PRIMARY KEY,
+                seller_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                price REAL NOT NULL CHECK (
+                    price >= 0 AND price <= 10000000
+                ),
+                category TEXT NOT NULL,
+                available_quantity INTEGER NOT NULL CHECK (
+                    available_quantity >= 0 AND available_quantity <= 1000000
+                ),
+                fulfillment TEXT NOT NULL,
+                available INTEGER NOT NULL DEFAULT 1 CHECK (
+                    available IN (0, 1)
+                ),
+                status TEXT NOT NULL DEFAULT 'PENDING' CHECK (
+                    status IN ('PENDING', 'APPROVED', 'REJECTED')
+                ),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (seller_id)
+                    REFERENCES sellers (seller_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_products_seller_id "
+            "ON products (seller_id)"
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_products_status "
+            "ON products (status)"
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_products_category "
+            "ON products (category)"
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_products_created_at "
+            "ON products (created_at DESC)"
+        )
+
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS product_images (
+                image_id TEXT PRIMARY KEY,
+                product_id TEXT NOT NULL,
+                image_url TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0 CHECK (
+                    sort_order >= 0 AND sort_order <= 7
+                ),
+                is_primary INTEGER NOT NULL DEFAULT 0 CHECK (
+                    is_primary IN (0, 1)
+                ),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (product_id)
+                    REFERENCES products (product_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_product_images_product_id "
+            "ON product_images (product_id)"
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_product_images_sort_order "
+            "ON product_images (product_id, sort_order)"
+        )
+
         connection.commit()
 
 
 def persist_order(order_id, order):
     initialize_database()
 
-    with sqlite3.connect(DATABASE_PATH) as connection:
+    with connect_database() as connection:
         connection.execute(
             """
             INSERT INTO orders (
