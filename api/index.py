@@ -4,7 +4,7 @@ import re
 import secrets
 
 import psycopg
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 
 
 app = Flask(__name__)
@@ -375,7 +375,25 @@ def add_security_headers(response):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+
+    if request.path.startswith("/api/"):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; frame-ancestors 'none'"
+        )
+    else:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "base-uri 'self'; "
+            "object-src 'none'; "
+            "frame-ancestors 'none'; "
+            "script-src 'self'; "
+            "style-src 'self' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data:; "
+            "connect-src 'self'; "
+            "form-action 'self' https://www.facebook.com mailto: tel: sms:"
+        )
+
     return response
 
 
@@ -409,6 +427,32 @@ def request_too_large(error):
         success=False,
         error="Request is too large.",
     ), 413
+
+
+PROJECT_ROOT = os.path.abspath(os.path.join(app.root_path, ".."))
+
+
+@app.route("/", methods=["GET"])
+def serve_index():
+    return send_from_directory(PROJECT_ROOT, "index.html")
+
+
+@app.route("/style.css", methods=["GET"])
+def serve_style():
+    return send_from_directory(PROJECT_ROOT, "style.css")
+
+
+@app.route("/script.js", methods=["GET"])
+def serve_script():
+    return send_from_directory(PROJECT_ROOT, "script.js")
+
+
+@app.route("/assets/<path:filename>", methods=["GET"])
+def serve_asset(filename):
+    return send_from_directory(
+        os.path.join(PROJECT_ROOT, "assets"),
+        filename,
+    )
 
 
 @app.route("/api/products", methods=["GET"])

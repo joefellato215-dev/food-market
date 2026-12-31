@@ -1,3 +1,4 @@
 # Food Market Phase 7-C.3
 Flask>=3.1,<4
 psycopg[binary]>=3.3,<4
+gunicorn>=23,<24
