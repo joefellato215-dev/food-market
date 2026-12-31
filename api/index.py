@@ -2,8 +2,8 @@ from datetime import date, datetime, timezone
 import os
 import re
 import secrets
-
-import psycopg
+import sqlite3
+from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
 
 
@@ -309,61 +309,95 @@ def validate_product(payload):
     }, None
 
 
-def get_database_url():
-    return os.environ.get("DATABASE_URL", "").strip()
+DATABASE_PATH = Path(
+    os.environ.get(
+        "FOOD_MARKET_DATABASE",
+        Path(__file__).resolve().parent.parent / "food_market.db",
+    )
+)
+
+
+def initialize_database():
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    with sqlite3.connect(DATABASE_PATH) as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS orders (
+                order_id TEXT PRIMARY KEY,
+                status TEXT NOT NULL DEFAULT 'NEW',
+                name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                email TEXT,
+                order_type TEXT NOT NULL,
+                product TEXT NOT NULL,
+                quantity INTEGER NOT NULL CHECK (
+                    quantity >= 1 AND quantity <= 1000
+                ),
+                event_date TEXT,
+                fulfillment TEXT NOT NULL,
+                message TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_orders_status "
+            "ON orders (status)"
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_orders_created_at "
+            "ON orders (created_at DESC)"
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_orders_event_date "
+            "ON orders (event_date)"
+        )
+
+        connection.commit()
 
 
 def persist_order(order_id, order):
-    database_url = get_database_url()
+    initialize_database()
 
-    if not database_url:
-        return False
-
-    with psycopg.connect(database_url) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                '''
-                INSERT INTO orders (
-                    order_id,
-                    status,
-                    name,
-                    phone,
-                    email,
-                    order_type,
-                    product,
-                    quantity,
-                    event_date,
-                    fulfillment,
-                    message
-                )
-                VALUES (
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s
-                )
-                ''',
-                (
-                    order_id,
-                    "NEW",
-                    order["name"],
-                    order["phone"],
-                    order["email"] or None,
-                    order["type"],
-                    order["product"],
-                    order["quantity"],
-                    order["date"] or None,
-                    order["fulfillment"],
-                    order["message"] or None,
-                ),
+    with sqlite3.connect(DATABASE_PATH) as connection:
+        connection.execute(
+            """
+            INSERT INTO orders (
+                order_id,
+                status,
+                name,
+                phone,
+                email,
+                order_type,
+                product,
+                quantity,
+                event_date,
+                fulfillment,
+                message
             )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                order_id,
+                "NEW",
+                order["name"],
+                order["phone"],
+                order["email"] or None,
+                order["type"],
+                order["product"],
+                order["quantity"],
+                order["date"] or None,
+                order["fulfillment"],
+                order["message"] or None,
+            ),
+        )
+
+        connection.commit()
 
     return True
 
@@ -506,28 +540,19 @@ def create_order():
 
     order_id = generate_order_id()
 
-    database_url = get_database_url()
+    try:
+        persisted = persist_order(order_id, order)
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="We couldn't save your inquiry right now. Please try again.",
+        ), 503
 
-    if database_url:
-        try:
-            persisted = persist_order(order_id, order)
-        except psycopg.Error:
-            return jsonify(
-                success=False,
-                error="We couldn't save your inquiry right now. Please try again.",
-            ), 503
-
-        if not persisted:
-            return jsonify(
-                success=False,
-                error="Order service is not configured.",
-            ), 503
-    else:
-        ORDERS.append({
-            "order_id": order_id,
-            "status": "NEW",
-            **order,
-        })
+    if not persisted:
+        return jsonify(
+            success=False,
+            error="Order service is not configured.",
+        ), 503
 
     response = {
         "success": True,
