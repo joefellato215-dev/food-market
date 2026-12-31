@@ -1,16 +1,35 @@
 from datetime import date, datetime, timezone
+import json
 import os
 import re
 import secrets
 import sqlite3
 from pathlib import Path
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory, session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 
 app = Flask(__name__)
 
 MAX_BODY_BYTES = 16 * 1024
 app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
+
+SESSION_SECRET = os.environ.get("FOOD_MARKET_SECRET_KEY", "").strip()
+
+if not SESSION_SECRET:
+    if os.environ.get("RENDER") == "true":
+        raise RuntimeError(
+            "FOOD_MARKET_SECRET_KEY must be configured in production."
+        )
+    SESSION_SECRET = secrets.token_hex(32)
+
+app.config["SECRET_KEY"] = SESSION_SECRET
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.environ.get("FOOD_MARKET_SESSION_COOKIE_SECURE", "").lower()
+    == "true"
+)
 
 ALLOWED_TYPES = {
     "Regular order",
@@ -130,6 +149,45 @@ def generate_order_id():
 def generate_product_id():
     suffix = secrets.token_hex(4).upper()
     return f"FM-P-{suffix}"
+
+
+def generate_seller_id():
+    suffix = secrets.token_hex(4).upper()
+    return f"FM-S-{suffix}"
+
+
+def normalize_email(value):
+    return clean_string(value, 160).lower()
+
+
+def get_current_seller_id():
+    seller_id = session.get("seller_id")
+
+    if not isinstance(seller_id, str) or not seller_id:
+        return None
+
+    return seller_id
+
+
+def get_authenticated_seller(connection, seller_id):
+    return connection.execute(
+        """
+        SELECT
+            sa.seller_id,
+            sa.email,
+            sa.account_status,
+            s.name,
+            s.location,
+            s.phone,
+            s.messenger_url
+        FROM seller_accounts AS sa
+        INNER JOIN sellers AS s
+            ON s.seller_id = sa.seller_id
+        WHERE sa.seller_id = ?
+        LIMIT 1
+        """,
+        (seller_id,),
+    ).fetchone()
 
 
 ORDERS = []
@@ -319,6 +377,7 @@ DATABASE_PATH = Path(
 
 def connect_database():
     connection = sqlite3.connect(DATABASE_PATH)
+    connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
@@ -363,6 +422,29 @@ def initialize_database():
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_orders_event_date "
             "ON orders (event_date)"
+        )
+
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS seller_accounts (
+                seller_id TEXT PRIMARY KEY,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (
+                    account_status IN ('PENDING', 'ACTIVE', 'SUSPENDED')
+                ),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (seller_id)
+                    REFERENCES sellers (seller_id)
+                    ON DELETE CASCADE
+            )
+            """
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_seller_accounts_status "
+            "ON seller_accounts (account_status)"
         )
 
         connection.execute(
@@ -596,6 +678,310 @@ def serve_asset(filename):
     )
 
 
+@app.route("/api/auth/register", methods=["POST"])
+def seller_register():
+    if not request.is_json:
+        return jsonify(
+            success=False,
+            error="Request body must be JSON.",
+        ), 400
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify(
+            success=False,
+            error="Invalid request body.",
+        ), 400
+
+    email = normalize_email(payload.get("email"))
+    password = payload.get("password")
+    name = clean_string(payload.get("name"), 120)
+    location = clean_string(payload.get("location"), 200)
+    phone = clean_string(payload.get("phone"), 40)
+    messenger_url = clean_string(payload.get("messenger_url"), 300)
+
+    if not email or not EMAIL_PATTERN.fullmatch(email):
+        return jsonify(
+            success=False,
+            error="Please provide a valid email address.",
+        ), 400
+
+    if not isinstance(password, str) or len(password) < 8:
+        return jsonify(
+            success=False,
+            error="Password must be at least 8 characters.",
+        ), 400
+
+    if len(password) > 128:
+        return jsonify(
+            success=False,
+            error="Password is too long.",
+        ), 400
+
+    if not name:
+        return jsonify(
+            success=False,
+            error="Seller name is required.",
+        ), 400
+
+    if not location:
+        return jsonify(
+            success=False,
+            error="Seller location is required.",
+        ), 400
+
+    if not phone:
+        return jsonify(
+            success=False,
+            error="Seller phone number is required.",
+        ), 400
+
+    phone_compact = re.sub(r"[\s().+\-]", "", phone)
+
+    if not re.fullmatch(r"\d{7,20}", phone_compact):
+        return jsonify(
+            success=False,
+            error="Please provide a valid phone number.",
+        ), 400
+
+    if messenger_url and not (
+        messenger_url.startswith("https://m.me/")
+        or messenger_url.startswith("https://www.facebook.com/")
+    ):
+        return jsonify(
+            success=False,
+            error="Please provide a valid Messenger URL.",
+        ), 400
+
+    seller_id = generate_seller_id()
+    password_hash = generate_password_hash(password)
+
+    try:
+        with connect_database() as connection:
+            existing = connection.execute(
+                """
+                SELECT seller_id
+                FROM seller_accounts
+                WHERE email = ?
+                LIMIT 1
+                """,
+                (email,),
+            ).fetchone()
+
+            if existing:
+                return jsonify(
+                    success=False,
+                    error="Unable to create this account.",
+                ), 409
+
+            connection.execute(
+                """
+                INSERT INTO sellers (
+                    seller_id,
+                    name,
+                    location,
+                    phone,
+                    email,
+                    messenger_url
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    seller_id,
+                    name,
+                    location,
+                    phone,
+                    email,
+                    messenger_url or None,
+                ),
+            )
+
+            connection.execute(
+                """
+                INSERT INTO seller_accounts (
+                    seller_id,
+                    email,
+                    password_hash,
+                    account_status
+                )
+                VALUES (?, ?, ?, 'PENDING')
+                """,
+                (
+                    seller_id,
+                    email,
+                    password_hash,
+                ),
+            )
+
+    except sqlite3.IntegrityError:
+        return jsonify(
+            success=False,
+            error="Unable to create this account.",
+        ), 409
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to create this account right now.",
+        ), 503
+
+    return jsonify(
+        success=True,
+        seller_id=seller_id,
+        account_status="PENDING",
+        message="Seller account created and awaiting approval.",
+    ), 201
+
+
+@app.route("/api/auth/login", methods=["POST"])
+def seller_login():
+    if not request.is_json:
+        return jsonify(
+            success=False,
+            error="Request body must be JSON.",
+        ), 400
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify(
+            success=False,
+            error="Invalid request body.",
+        ), 400
+
+    email = normalize_email(payload.get("email"))
+    password = payload.get("password")
+
+    if not email or not EMAIL_PATTERN.fullmatch(email):
+        return jsonify(
+            success=False,
+            error="Invalid email or password.",
+        ), 401
+
+    if not isinstance(password, str) or not password:
+        return jsonify(
+            success=False,
+            error="Invalid email or password.",
+        ), 401
+
+    try:
+        with connect_database() as connection:
+            account = connection.execute(
+                """
+                SELECT
+                    seller_id,
+                    email,
+                    password_hash,
+                    account_status
+                FROM seller_accounts
+                WHERE email = ?
+                LIMIT 1
+                """,
+                (email,),
+            ).fetchone()
+
+            if not account:
+                return jsonify(
+                    success=False,
+                    error="Invalid email or password.",
+                ), 401
+
+            if not check_password_hash(
+                account["password_hash"],
+                password,
+            ):
+                return jsonify(
+                    success=False,
+                    error="Invalid email or password.",
+                ), 401
+
+            if account["account_status"] != "ACTIVE":
+                return jsonify(
+                    success=False,
+                    error="This seller account is not active.",
+                ), 403
+
+            seller_id = account["seller_id"]
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to sign in right now.",
+        ), 503
+
+    session.clear()
+    session["seller_id"] = seller_id
+
+    return jsonify(
+        success=True,
+        seller_id=seller_id,
+        account_status="ACTIVE",
+    ), 200
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def seller_logout():
+    session.clear()
+
+    return jsonify(
+        success=True,
+        message="Signed out.",
+    ), 200
+
+
+@app.route("/api/auth/me", methods=["GET"])
+def seller_me():
+    seller_id = get_current_seller_id()
+
+    if not seller_id:
+        return jsonify(
+            success=False,
+            authenticated=False,
+        ), 401
+
+    try:
+        with connect_database() as connection:
+            seller = get_authenticated_seller(
+                connection,
+                seller_id,
+            )
+
+            if not seller:
+                session.clear()
+                return jsonify(
+                    success=False,
+                    authenticated=False,
+                ), 401
+
+            if seller["account_status"] != "ACTIVE":
+                session.clear()
+                return jsonify(
+                    success=False,
+                    authenticated=False,
+                ), 403
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to verify the current session.",
+        ), 503
+
+    return jsonify(
+        success=True,
+        authenticated=True,
+        seller={
+            "seller_id": seller["seller_id"],
+            "email": seller["email"],
+            "name": seller["name"],
+            "location": seller["location"],
+            "phone": seller["phone"],
+            "messenger_url": seller["messenger_url"],
+            "account_status": seller["account_status"],
+        },
+    ), 200
+
+
 @app.route("/api/products", methods=["GET"])
 def products_get():
     return jsonify(
@@ -607,10 +993,134 @@ def products_get():
 
 @app.route("/api/products", methods=["POST"])
 def products_create():
-    return jsonify(
-        success=False,
-        error="Product publishing is not available through the public API.",
-    ), 405
+    seller_id = get_current_seller_id()
+
+    if not seller_id:
+        return jsonify(
+            success=False,
+            error="Authentication required.",
+        ), 401
+
+    try:
+        with connect_database() as connection:
+            seller = get_authenticated_seller(connection, seller_id)
+
+            if seller is None:
+                session.clear()
+                return jsonify(
+                    success=False,
+                    error="Authenticated seller was not found.",
+                ), 401
+
+            if seller["account_status"] != "ACTIVE":
+                session.clear()
+                return jsonify(
+                    success=False,
+                    error="This seller account is not active.",
+                ), 403
+
+            if not request.is_json:
+                return jsonify(
+                    success=False,
+                    error="Request body must be JSON.",
+                ), 400
+
+            payload = request.get_json(silent=True)
+
+            if not isinstance(payload, dict):
+                return jsonify(
+                    success=False,
+                    error="Request body must be valid JSON.",
+                ), 400
+
+            if "seller_id" in payload:
+                return jsonify(
+                    success=False,
+                    error="Seller identity is controlled by the authenticated session.",
+                ), 400
+
+            if payload.get("image") or payload.get("images"):
+                return jsonify(
+                    success=False,
+                    error="Product images are not available through this endpoint yet.",
+                ), 400
+
+            server_payload = dict(payload)
+
+            server_payload["seller_name"] = seller["name"]
+            server_payload["seller_phone"] = seller["phone"]
+            server_payload["seller_email"] = seller["email"]
+            server_payload["seller_messenger"] = seller["messenger_url"] or ""
+            server_payload["location"] = seller["location"]
+            server_payload["available"] = True
+            server_payload["image"] = ""
+            server_payload["images"] = []
+
+            product, error = validate_product(server_payload)
+
+            if error:
+                return jsonify(
+                    success=False,
+                    error=error,
+                ), 400
+
+            connection.execute(
+                """
+                INSERT INTO products (
+                    product_id,
+                    seller_id,
+                    name,
+                    description,
+                    price,
+                    category,
+                    available_quantity,
+                    fulfillment,
+                    available,
+                    status
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    product["product_id"],
+                    seller["seller_id"],
+                    product["name"],
+                    product["description"],
+                    product["price"],
+                    product["category"],
+                    product["available_quantity"],
+                    json.dumps(product["fulfillment"]),
+                    1,
+                    "PENDING",
+                ),
+            )
+
+            return jsonify(
+                success=True,
+                message="Product submitted for approval.",
+                product={
+                    "product_id": product["product_id"],
+                    "seller_id": seller["seller_id"],
+                    "name": product["name"],
+                    "description": product["description"],
+                    "price": product["price"],
+                    "available_quantity": product["available_quantity"],
+                    "category": product["category"],
+                    "fulfillment": product["fulfillment"],
+                    "available": True,
+                    "status": "PENDING",
+                },
+            ), 201
+
+    except sqlite3.IntegrityError:
+        return jsonify(
+            success=False,
+            error="Unable to create this product.",
+        ), 409
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to save this product right now.",
+        ), 503
 
 
 @app.route("/api/orders", methods=["GET"])

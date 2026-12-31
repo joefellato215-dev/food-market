@@ -26,6 +26,23 @@ CREATE INDEX IF NOT EXISTS idx_orders_event_date
     ON orders (event_date);
 
 
+CREATE TABLE IF NOT EXISTS seller_accounts (
+    seller_id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    account_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (
+        account_status IN ('PENDING', 'ACTIVE', 'SUSPENDED')
+    ),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (seller_id)
+        REFERENCES sellers (seller_id)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_seller_accounts_status
+    ON seller_accounts (account_status);
+
 CREATE TABLE IF NOT EXISTS sellers (
     seller_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
