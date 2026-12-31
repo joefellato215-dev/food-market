@@ -76,6 +76,10 @@ const bindProductLinks = () => {
 
 bindProductLinks();
 
+window.addEventListener("food-market-local-product-added", () => {
+  loadMenuFromAPI();
+});
+
 const loadMenuFromAPI = async () => {
   const productGrid = document.querySelector(".product-grid");
 
@@ -99,6 +103,24 @@ const loadMenuFromAPI = async () => {
       throw new Error("Menu API returned no products.");
     }
 
+    let localProducts = [];
+
+    try {
+      const stored = JSON.parse(
+        localStorage.getItem("foodMarketSellerProducts") || "[]"
+      );
+
+      if (Array.isArray(stored)) {
+        localProducts = stored.filter(
+          (product) => product && typeof product === "object"
+        );
+      }
+    } catch (storageError) {
+      console.warn("Unable to read local seller products:", storageError);
+    }
+
+    const products = [...result.products, ...localProducts];
+
     const escapeHTML = (value) => {
       return String(value ?? "")
         .replace(/&/g, "&amp;")
@@ -118,7 +140,7 @@ const loadMenuFromAPI = async () => {
       return `From ₱${price.toLocaleString("en-PH")}`;
     };
 
-    const cards = result.products.map((product, index) => {
+    const cards = products.map((product, index) => {
       const name = escapeHTML(product.name || "Food Item");
       const description = escapeHTML(
         product.description || "Prepared with care for your table."
@@ -562,5 +584,160 @@ orderForm?.addEventListener("submit", async (event) => {
     passive:true
   });
 
-  requestHeroMotion();
+  heroCard.style.setProperty("--hero-scroll-scale", "1");
+  heroCard.style.setProperty("--hero-scroll-y", "0px");
+
+  let heroMotionStarted = false;
+
+  const startHeroMotion = () => {
+    if (heroMotionStarted) return;
+    heroMotionStarted = true;
+    requestHeroMotion();
+  };
+
+  window.addEventListener("scroll", startHeroMotion, {
+    passive: true,
+    once: true
+  });
+})();
+
+/* =========================================================
+   PHASE 9-B-R3 — SELLER DASHBOARD
+   ========================================================= */
+
+(() => {
+  const form = document.querySelector("#seller-product-form");
+  const fileInput = document.querySelector("#seller-product-images");
+  const preview = document.querySelector("#seller-photo-preview");
+  const status = document.querySelector("#seller-product-status");
+
+  if (!form || !fileInput || !preview || !status) return;
+
+  let selectedFiles = [];
+
+  const renderPreviews = () => {
+    preview.innerHTML = "";
+
+    selectedFiles.forEach((file, index) => {
+      const reader = new FileReader();
+
+      reader.addEventListener("load", () => {
+        const item = document.createElement("div");
+
+        item.className = "seller-photo-preview-item";
+
+        if (index === 0) {
+          item.classList.add("is-primary");
+        }
+
+        const image = document.createElement("img");
+
+        image.src = String(reader.result || "");
+        image.alt = `Selected product photo ${index + 1}`;
+
+        item.appendChild(image);
+        preview.appendChild(item);
+      });
+
+      reader.readAsDataURL(file);
+    });
+  };
+
+  fileInput.addEventListener("change", () => {
+    selectedFiles = Array.from(fileInput.files || [])
+      .filter((file) => file.type.startsWith("image/"))
+      .slice(0, 8);
+
+    status.textContent = selectedFiles.length
+      ? `${selectedFiles.length} photo${selectedFiles.length === 1 ? "" : "s"} selected.`
+      : "No valid product photos selected.";
+
+    renderPreviews();
+  });
+
+  form.addEventListener("reset", () => {
+    window.setTimeout(() => {
+      selectedFiles = [];
+      preview.innerHTML = "";
+      status.textContent = "";
+    }, 0);
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    if (!selectedFiles.length) {
+      status.textContent = "Please add at least one product photo.";
+      fileInput.focus();
+      return;
+    }
+
+    status.textContent = "Preparing your product...";
+
+    const formData = new FormData(form);
+
+    const product = {
+      name: String(formData.get("name") || "").trim(),
+      description: String(formData.get("description") || "").trim(),
+      price: Number(formData.get("price") || 0),
+      category: String(formData.get("category") || "").trim(),
+      available_quantity: Number(formData.get("available_quantity") || 1),
+      fulfillment: "Pickup",
+      available: true,
+      seller_name: String(formData.get("seller_name") || "").trim(),
+      location: String(formData.get("location") || "").trim(),
+      seller_phone: String(formData.get("seller_phone") || "").trim(),
+      seller_email: String(formData.get("seller_email") || "").trim(),
+      seller_messenger: String(formData.get("seller_messenger") || "").trim()
+    };
+
+    try {
+      const images = await Promise.all(
+        selectedFiles.map((file) => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+
+          reader.addEventListener("load", () => {
+            resolve(String(reader.result || ""));
+          });
+
+          reader.addEventListener("error", reject);
+          reader.readAsDataURL(file);
+        }))
+      );
+
+      product.images = images;
+      product.image = images[0];
+
+      const stored = JSON.parse(
+        localStorage.getItem("foodMarketSellerProducts") || "[]"
+      );
+
+      stored.push({
+        ...product,
+        id: `LOCAL-${Date.now()}`
+      });
+
+      localStorage.setItem(
+        "foodMarketSellerProducts",
+        JSON.stringify(stored)
+      );
+
+      status.textContent =
+        "Product saved on this device. It is ready for the shared catalog phase.";
+
+      window.dispatchEvent(
+        new CustomEvent("food-market-local-product-added", {
+          detail: product
+        })
+      );
+
+      form.reset();
+      selectedFiles = [];
+      preview.innerHTML = "";
+    } catch (error) {
+      console.error("Seller product photo processing failed:", error);
+      status.textContent =
+        "The photos could not be prepared. Please try again.";
+    }
+  });
 })();
