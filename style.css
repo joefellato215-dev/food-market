@@ -2566,3 +2566,23 @@ textarea:focus-visible{
     transform:none;
   }
 }
+
+/* PHASE 12-B — 901-1024PX COMPACT LAYOUT */
+@media (min-width:901px) and (max-width:1024px){
+  .hero{min-height:600px;padding-top:105px;padding-bottom:45px}
+  .hero h1{font-size:52px}
+  .hero-text{font-size:16px;margin:16px 0 22px}
+  .hero-proof{margin-top:30px}
+  .main-food{height:330px}
+  .section{padding:68px 0}
+  .section h2{font-size:44px}
+  .about-food{height:380px}
+  .product-food{height:185px}
+  .product-info{padding:16px}
+  .product-info h3{font-size:21px}
+  .gallery-grid{grid-template-rows:170px 170px}
+  .map-placeholder{height:340px}
+  .order-grid{gap:32px}
+  .location-grid{gap:32px}
+  .faq-grid{gap:40px}
+}
