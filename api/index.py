@@ -190,6 +190,49 @@ def get_authenticated_seller(connection, seller_id):
     ).fetchone()
 
 
+def get_current_admin_id():
+    admin_id = session.get("admin_id")
+
+    if not isinstance(admin_id, str) or not admin_id:
+        return None
+
+    return admin_id
+
+
+def get_authenticated_admin(connection, admin_id):
+    return connection.execute(
+        """
+        SELECT
+            admin_id,
+            email,
+            account_status
+        FROM admin_accounts
+        WHERE admin_id = ?
+        LIMIT 1
+        """,
+        (admin_id,),
+    ).fetchone()
+
+
+def require_admin_same_origin():
+    origin = request.headers.get("Origin", "").strip()
+    expected_origin = request.host_url.rstrip("/")
+
+    if not origin:
+        return jsonify(
+            success=False,
+            error="Origin header is required.",
+        ), 403
+
+    if origin.rstrip("/") != expected_origin:
+        return jsonify(
+            success=False,
+            error="Cross-origin admin request blocked.",
+        ), 403
+
+    return None
+
+
 ORDERS = []
 
 PRODUCTS = [
@@ -445,6 +488,26 @@ def initialize_database():
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_seller_accounts_status "
             "ON seller_accounts (account_status)"
+        )
+
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS admin_accounts (
+                admin_id TEXT PRIMARY KEY,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                account_status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (
+                    account_status IN ('ACTIVE', 'SUSPENDED')
+                ),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_admin_accounts_status "
+            "ON admin_accounts (account_status)"
         )
 
         connection.execute(
@@ -983,6 +1046,362 @@ def seller_me():
             "account_status": seller["account_status"],
         },
     ), 200
+
+
+@app.route("/api/admin/login", methods=["POST"])
+def admin_login():
+    origin_error = require_admin_same_origin()
+    if origin_error:
+        return origin_error
+
+    if not request.is_json:
+        return jsonify(
+            success=False,
+            error="Request body must be JSON.",
+        ), 400
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify(
+            success=False,
+            error="Invalid request body.",
+        ), 400
+
+    email = normalize_email(payload.get("email"))
+    password = payload.get("password")
+
+    if not email or not EMAIL_PATTERN.fullmatch(email):
+        return jsonify(
+            success=False,
+            error="Invalid email or password.",
+        ), 401
+
+    if not isinstance(password, str) or not password:
+        return jsonify(
+            success=False,
+            error="Invalid email or password.",
+        ), 401
+
+    try:
+        with connect_database() as connection:
+            account = connection.execute(
+                """
+                SELECT
+                    admin_id,
+                    email,
+                    password_hash,
+                    account_status
+                FROM admin_accounts
+                WHERE email = ?
+                LIMIT 1
+                """,
+                (email,),
+            ).fetchone()
+
+            if not account:
+                return jsonify(
+                    success=False,
+                    error="Invalid email or password.",
+                ), 401
+
+            if not check_password_hash(
+                account["password_hash"],
+                password,
+            ):
+                return jsonify(
+                    success=False,
+                    error="Invalid email or password.",
+                ), 401
+
+            if account["account_status"] != "ACTIVE":
+                return jsonify(
+                    success=False,
+                    error="This admin account is not active.",
+                ), 403
+
+            admin_id = account["admin_id"]
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to sign in right now.",
+        ), 503
+
+    session.clear()
+    session["admin_id"] = admin_id
+
+    return jsonify(
+        success=True,
+        admin={
+            "admin_id": account["admin_id"],
+            "email": account["email"],
+            "account_status": account["account_status"],
+        },
+        admin_id=admin_id,
+        account_status="ACTIVE",
+    ), 200
+
+
+@app.route("/api/admin/logout", methods=["POST"])
+def admin_logout():
+    origin_error = require_admin_same_origin()
+    if origin_error:
+        return origin_error
+
+    session.clear()
+
+    return jsonify(
+        success=True,
+        message="Admin signed out.",
+    ), 200
+
+
+@app.route("/api/admin/me", methods=["GET"])
+def admin_me():
+    admin_id = get_current_admin_id()
+
+    if not admin_id:
+        return jsonify(
+            success=False,
+            authenticated=False,
+        ), 401
+
+    try:
+        with connect_database() as connection:
+            admin = get_authenticated_admin(
+                connection,
+                admin_id,
+            )
+
+            if not admin:
+                session.clear()
+                return jsonify(
+                    success=False,
+                    authenticated=False,
+                ), 401
+
+            if admin["account_status"] != "ACTIVE":
+                session.clear()
+                return jsonify(
+                    success=False,
+                    authenticated=False,
+                ), 403
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to verify the current admin session.",
+        ), 503
+
+    return jsonify(
+        success=True,
+        authenticated=True,
+        admin={
+            "admin_id": admin["admin_id"],
+            "email": admin["email"],
+            "account_status": admin["account_status"],
+        },
+    ), 200
+
+
+@app.route("/api/admin/products", methods=["GET"])
+def admin_products_get():
+    admin_id = get_current_admin_id()
+
+    if not admin_id:
+        return jsonify(
+            success=False,
+            error="Admin authentication required.",
+        ), 401
+
+    try:
+        with connect_database() as connection:
+            admin = get_authenticated_admin(connection, admin_id)
+
+            if not admin:
+                session.clear()
+                return jsonify(
+                    success=False,
+                    error="Admin account was not found.",
+                ), 401
+
+            if admin["account_status"] != "ACTIVE":
+                session.clear()
+                return jsonify(
+                    success=False,
+                    error="This admin account is not active.",
+                ), 403
+
+            rows = connection.execute(
+                """
+                SELECT
+                    p.product_id,
+                    p.name,
+                    p.description,
+                    p.price,
+                    p.available_quantity,
+                    p.category,
+                    p.fulfillment,
+                    p.available,
+                    p.status,
+                    p.created_at,
+                    p.updated_at,
+                    s.seller_id,
+                    s.name AS seller_name,
+                    s.location AS seller_location,
+                    s.phone AS seller_phone,
+                    s.email AS seller_email,
+                    s.messenger_url AS seller_messenger
+                FROM products AS p
+                INNER JOIN sellers AS s
+                    ON s.seller_id = p.seller_id
+                ORDER BY
+                    CASE p.status
+                        WHEN 'PENDING' THEN 0
+                        WHEN 'REJECTED' THEN 1
+                        WHEN 'APPROVED' THEN 2
+                        ELSE 3
+                    END,
+                    p.created_at DESC
+                """
+            ).fetchall()
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to load moderation products right now.",
+        ), 503
+
+    return jsonify(
+        success=True,
+        count=len(rows),
+        products=[
+            {
+                "product_id": row["product_id"],
+                "name": row["name"],
+                "description": row["description"],
+                "price": row["price"],
+                "available_quantity": row["available_quantity"],
+                "category": row["category"],
+                "fulfillment": json.loads(row["fulfillment"])
+                if row["fulfillment"]
+                else [],
+                "available": bool(row["available"]),
+                "status": row["status"],
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+                "seller": {
+                    "seller_id": row["seller_id"],
+                    "name": row["seller_name"],
+                    "location": row["seller_location"],
+                    "phone": row["seller_phone"],
+                    "email": row["seller_email"] or "",
+                    "messenger_url": row["seller_messenger"] or "",
+                },
+            }
+            for row in rows
+        ],
+    ), 200
+
+
+def moderate_product(product_id, target_status):
+    admin_id = get_current_admin_id()
+
+    if not admin_id:
+        return jsonify(
+            success=False,
+            error="Admin authentication required.",
+        ), 401
+
+    if not isinstance(product_id, str) or not product_id.strip():
+        return jsonify(
+            success=False,
+            error="Product ID is required.",
+        ), 400
+
+    try:
+        with connect_database() as connection:
+            admin = get_authenticated_admin(connection, admin_id)
+
+            if not admin:
+                session.clear()
+                return jsonify(
+                    success=False,
+                    error="Admin account was not found.",
+                ), 401
+
+            if admin["account_status"] != "ACTIVE":
+                session.clear()
+                return jsonify(
+                    success=False,
+                    error="This admin account is not active.",
+                ), 403
+
+            product = connection.execute(
+                """
+                SELECT product_id, status
+                FROM products
+                WHERE product_id = ?
+                LIMIT 1
+                """,
+                (product_id.strip(),),
+            ).fetchone()
+
+            if not product:
+                return jsonify(
+                    success=False,
+                    error="Product was not found.",
+                ), 404
+
+            if product["status"] != "PENDING":
+                return jsonify(
+                    success=False,
+                    error="Only pending products can be moderated.",
+                ), 409
+
+            connection.execute(
+                """
+                UPDATE products
+                SET status = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE product_id = ?
+                  AND status = 'PENDING'
+                """,
+                (target_status, product_id.strip()),
+            )
+
+            connection.commit()
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to update product moderation status.",
+        ), 503
+
+    return jsonify(
+        success=True,
+        product_id=product_id.strip(),
+        status=target_status,
+    ), 200
+
+
+@app.route("/api/admin/products/<product_id>/approve", methods=["POST"])
+def admin_product_approve(product_id):
+    origin_error = require_admin_same_origin()
+    if origin_error:
+        return origin_error
+
+    return moderate_product(product_id, "APPROVED")
+
+
+@app.route("/api/admin/products/<product_id>/reject", methods=["POST"])
+def admin_product_reject(product_id):
+    origin_error = require_admin_same_origin()
+    if origin_error:
+        return origin_error
+
+    return moderate_product(product_id, "REJECTED")
 
 
 @app.route("/api/products", methods=["GET"])

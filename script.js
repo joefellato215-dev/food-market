@@ -908,3 +908,329 @@ orderForm?.addEventListener("submit", async (event) => {
     }
   });
 })();
+
+
+
+/* PHASE 15-D.1 — ADMIN MODERATION UI */
+(() => {
+  const loginView = document.querySelector("#fm-admin-login-view");
+  const loginForm = document.querySelector("#fm-admin-login-form");
+  const loginStatus = document.querySelector("#fm-admin-login-status");
+  const panel = document.querySelector("#fm-admin-panel");
+  const adminEmail = document.querySelector("#fm-admin-email");
+  const panelStatus = document.querySelector("#fm-admin-panel-status");
+  const queue = document.querySelector("#fm-admin-queue");
+  const refreshButton = document.querySelector("#fm-admin-refresh");
+  const logoutButton = document.querySelector("#fm-admin-logout");
+
+  if (
+    !loginView ||
+    !loginForm ||
+    !loginStatus ||
+    !panel ||
+    !adminEmail ||
+    !panelStatus ||
+    !queue ||
+    !refreshButton ||
+    !logoutButton
+  ) {
+    return;
+  }
+
+  const requestJSON = async (url, options = {}) => {
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        ...(options.body ? {"Content-Type": "application/json"} : {}),
+        ...(options.headers || {})
+      },
+      ...options
+    });
+
+    let result = null;
+
+    try {
+      result = await response.json();
+    } catch (error) {
+      result = null;
+    }
+
+    return {response, result};
+  };
+
+  const setLoginStatus = (message) => {
+    loginStatus.textContent = message || "";
+  };
+
+  const setPanelStatus = (message) => {
+    panelStatus.textContent = message || "";
+  };
+
+  const setAuthenticated = (admin) => {
+    const authenticated = Boolean(admin);
+
+    loginView.hidden = authenticated;
+    panel.hidden = !authenticated;
+
+    if (authenticated) {
+      adminEmail.textContent = admin.email || "";
+    } else {
+      adminEmail.textContent = "";
+      queue.innerHTML = "";
+    }
+  };
+
+  const escapeHTML = (value) => {
+    const div = document.createElement("div");
+    div.textContent = value == null ? "" : String(value);
+    return div.innerHTML;
+  };
+
+  const renderQueue = (products) => {
+    if (!Array.isArray(products) || products.length === 0) {
+      queue.innerHTML = `
+        <p class="fm-admin-empty">
+          No products are currently waiting for moderation.
+        </p>
+      `;
+      return;
+    }
+
+    queue.innerHTML = products.map((product) => {
+      const productId = escapeHTML(product.product_id || "");
+      const name = escapeHTML(product.name || "Unnamed product");
+      const description = escapeHTML(product.description || "");
+      const sellerName = escapeHTML(product.seller_name || "Seller");
+      const sellerEmail = escapeHTML(product.seller_email || "");
+      const location = escapeHTML(product.location || "");
+      const category = escapeHTML(product.category || "");
+      const fulfillment = Array.isArray(product.fulfillment)
+        ? escapeHTML(product.fulfillment.join(", "))
+        : "";
+      const price = Number(product.price);
+      const quantity = Number(product.available_quantity);
+
+      return `
+        <article class="fm-admin-product" data-product-id="${productId}">
+          <div class="fm-admin-product-head">
+            <div>
+              <span class="fm-admin-product-status">
+                ${escapeHTML(product.status || "PENDING")}
+              </span>
+              <h4>${name}</h4>
+            </div>
+            <strong>
+              ${Number.isFinite(price) ? `₱${price.toLocaleString()}` : "Price unavailable"}
+            </strong>
+          </div>
+
+          ${description ? `<p>${description}</p>` : ""}
+
+          <div class="fm-admin-product-meta">
+            <span><strong>Seller:</strong> ${sellerName}</span>
+            ${sellerEmail ? `<span><strong>Email:</strong> ${sellerEmail}</span>` : ""}
+            ${location ? `<span><strong>Location:</strong> ${location}</span>` : ""}
+            ${category ? `<span><strong>Category:</strong> ${category}</span>` : ""}
+            <span><strong>Quantity:</strong> ${
+              Number.isFinite(quantity) ? quantity : "—"
+            }</span>
+            ${fulfillment ? `<span><strong>Fulfillment:</strong> ${fulfillment}</span>` : ""}
+            <span><strong>Product ID:</strong> ${productId}</span>
+          </div>
+
+          <div class="fm-admin-product-actions">
+            <button
+              type="button"
+              class="btn btn-primary fm-admin-moderate"
+              data-action="approve"
+              data-product-id="${productId}"
+            >
+              Approve
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-ghost fm-admin-moderate"
+              data-action="reject"
+              data-product-id="${productId}"
+            >
+              Reject
+            </button>
+          </div>
+        </article>
+      `;
+    }).join("");
+  };
+
+  const loadQueue = async () => {
+    setPanelStatus("Loading moderation queue...");
+
+    try {
+      const {response, result} = await requestJSON("/api/admin/products");
+
+      if (response.status === 401) {
+        setAuthenticated(null);
+        setLoginStatus("Your admin session has ended. Please sign in again.");
+        return;
+      }
+
+      if (!response.ok || !result?.success) {
+        throw new Error(
+          result?.error || "Unable to load the moderation queue."
+        );
+      }
+
+      renderQueue(result.products || []);
+      setPanelStatus(
+        `${Number(result.count) || 0} product${Number(result.count) === 1 ? "" : "s"} in queue.`
+      );
+    } catch (error) {
+      console.error("Admin queue failed:", error);
+      setPanelStatus(
+        error.message || "Unable to load the moderation queue."
+      );
+    }
+  };
+
+  const loadCurrentAdmin = async () => {
+    try {
+      const {response, result} = await requestJSON("/api/admin/me");
+
+      if (response.ok && result?.authenticated && result?.admin) {
+        setAuthenticated(result.admin);
+        await loadQueue();
+        return;
+      }
+    } catch (error) {
+      console.warn("Unable to verify admin session:", error);
+    }
+
+    setAuthenticated(null);
+  };
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const formData = new FormData(loginForm);
+    const email = String(formData.get("email") || "").trim();
+    const password = String(formData.get("password") || "");
+
+    if (!email || !password) {
+      setLoginStatus("Enter your admin email and password.");
+      return;
+    }
+
+    setLoginStatus("Signing in...");
+
+    try {
+      const {response, result} = await requestJSON("/api/admin/login", {
+        method: "POST",
+        body: JSON.stringify({email, password})
+      });
+
+      if (!response.ok || !result?.success || !result?.admin) {
+        setLoginStatus(
+          result?.error || "Unable to sign in. Please check your details."
+        );
+        return;
+      }
+
+      loginForm.reset();
+      setLoginStatus("");
+      setAuthenticated(result.admin);
+      await loadQueue();
+    } catch (error) {
+      console.error("Admin login failed:", error);
+      setLoginStatus("Unable to sign in right now.");
+    }
+  });
+
+  refreshButton.addEventListener("click", async () => {
+    await loadQueue();
+  });
+
+  logoutButton.addEventListener("click", async () => {
+    setPanelStatus("Signing out...");
+
+    try {
+      const {response, result} = await requestJSON("/api/admin/logout", {
+        method: "POST"
+      });
+
+      if (!response.ok || !result?.success) {
+        throw new Error(
+          result?.error || "Unable to sign out."
+        );
+      }
+
+      setAuthenticated(null);
+      setLoginStatus("Signed out.");
+    } catch (error) {
+      console.error("Admin logout failed:", error);
+      setPanelStatus(error.message || "Unable to sign out.");
+    }
+  });
+
+  queue.addEventListener("click", async (event) => {
+    const button = event.target.closest(".fm-admin-moderate");
+
+    if (!button) {
+      return;
+    }
+
+    const productId = button.dataset.productId;
+    const action = button.dataset.action;
+
+    if (!productId || !["approve", "reject"].includes(action)) {
+      return;
+    }
+
+    const article = button.closest(".fm-admin-product");
+    const buttons = article
+      ? article.querySelectorAll(".fm-admin-moderate")
+      : [];
+
+    buttons.forEach((item) => {
+      item.disabled = true;
+    });
+
+    setPanelStatus(
+      action === "approve"
+        ? "Approving product..."
+        : "Rejecting product..."
+    );
+
+    try {
+      const {response, result} = await requestJSON(
+        `/api/admin/products/${encodeURIComponent(productId)}/${action}`,
+        {method: "POST"}
+      );
+
+      if (response.status === 401) {
+        setAuthenticated(null);
+        setLoginStatus("Your admin session has ended. Please sign in again.");
+        return;
+      }
+
+      if (!response.ok || !result?.success) {
+        throw new Error(
+          result?.error || `Unable to ${action} this product.`
+        );
+      }
+
+      await loadQueue();
+    } catch (error) {
+      console.error(`Admin ${action} failed:`, error);
+      setPanelStatus(
+        error.message || `Unable to ${action} this product.`
+      );
+
+      buttons.forEach((item) => {
+        item.disabled = false;
+      });
+    }
+  });
+
+  loadCurrentAdmin();
+})();
