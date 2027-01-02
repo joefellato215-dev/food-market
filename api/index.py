@@ -1048,6 +1048,154 @@ def seller_me():
     ), 200
 
 
+@app.route("/api/admin/provision", methods=["POST"])
+def admin_provision():
+    origin_error = require_admin_same_origin()
+    if origin_error:
+        return origin_error
+
+    provisioning_token = os.environ.get(
+        "FOOD_MARKET_ADMIN_PROVISION_TOKEN",
+        "",
+    ).strip()
+
+    supplied_token = request.headers.get(
+        "X-Admin-Provision-Token",
+        "",
+    ).strip()
+
+    if (
+        not provisioning_token
+        or not supplied_token
+        or not secrets.compare_digest(
+            supplied_token,
+            provisioning_token,
+        )
+    ):
+        return jsonify(
+            success=False,
+            error="Admin provisioning is not authorized.",
+        ), 403
+
+    if not request.is_json:
+        return jsonify(
+            success=False,
+            error="Request body must be JSON.",
+        ), 400
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify(
+            success=False,
+            error="Invalid request body.",
+        ), 400
+
+    email = normalize_email(payload.get("email"))
+    password = payload.get("password")
+
+    if not email or not EMAIL_PATTERN.fullmatch(email):
+        return jsonify(
+            success=False,
+            error="Invalid admin email.",
+        ), 400
+
+    if email == "foodmarket@gmail.com":
+        return jsonify(
+            success=False,
+            error="Existing admin identity cannot be replaced by this route.",
+        ), 409
+
+    designated_email = normalize_email(
+        os.environ.get(
+            "FOOD_MARKET_ADMIN_PROVISION_EMAIL",
+            "",
+        )
+    )
+
+    if (
+        not designated_email
+        or not EMAIL_PATTERN.fullmatch(designated_email)
+        or email != designated_email
+    ):
+        return jsonify(
+            success=False,
+            error="Admin provisioning target is invalid.",
+        ), 403
+
+    if not isinstance(password, str) or len(password) < 8:
+        return jsonify(
+            success=False,
+            error="Password must be at least 8 characters.",
+        ), 400
+
+    if len(password) > 128:
+        return jsonify(
+            success=False,
+            error="Password is too long.",
+        ), 400
+
+    try:
+        with connect_database() as connection:
+            existing = connection.execute(
+                """
+                SELECT admin_id
+                FROM admin_accounts
+                WHERE email = ?
+                LIMIT 1
+                """,
+                (designated_email,),
+            ).fetchone()
+
+            if existing:
+                return jsonify(
+                    success=False,
+                    error="Admin provisioning target already exists.",
+                ), 409
+
+            admin_id = f"FM-A-{secrets.token_hex(4).upper()}"
+            password_hash = generate_password_hash(password)
+
+            connection.execute(
+                """
+                INSERT INTO admin_accounts (
+                    admin_id,
+                    email,
+                    password_hash,
+                    account_status
+                )
+                VALUES (?, ?, ?, 'ACTIVE')
+                """,
+                (
+                    admin_id,
+                    designated_email,
+                    password_hash,
+                ),
+            )
+
+            connection.commit()
+
+    except sqlite3.IntegrityError:
+        return jsonify(
+            success=False,
+            error="Unable to create the admin account.",
+        ), 409
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to provision the admin account.",
+        ), 503
+
+    return jsonify(
+        success=True,
+        message="Admin account created.",
+        admin_id=admin_id,
+        email=designated_email,
+        account_status="ACTIVE",
+    ), 201
+
+
 @app.route("/api/admin/login", methods=["POST"])
 def admin_login():
     origin_error = require_admin_same_origin()
