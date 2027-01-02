@@ -1302,6 +1302,132 @@ def admin_reset_password():
     ), 200
 
 
+@app.route("/api/admin/remove-old", methods=["POST"])
+def admin_remove_old():
+    origin_error = require_admin_same_origin()
+    if origin_error:
+        return origin_error
+
+    removal_token = os.environ.get(
+        "FOOD_MARKET_ADMIN_REMOVE_TOKEN",
+        "",
+    ).strip()
+
+    supplied_token = request.headers.get(
+        "X-Admin-Remove-Token",
+        "",
+    ).strip()
+
+    if (
+        not removal_token
+        or not supplied_token
+        or not secrets.compare_digest(
+            supplied_token,
+            removal_token,
+        )
+    ):
+        return jsonify(
+            success=False,
+            error="Admin removal is not authorized.",
+        ), 403
+
+    old_admin_id = "FM-A-201C032D"
+    old_admin_email = "foodmarket@gmail.com"
+
+    replacement_admin_id = "FM-A-1FBB9981"
+    replacement_admin_email = "foodmarket215@gmail.com"
+
+    try:
+        with connect_database() as connection:
+            replacement = connection.execute(
+                """
+                SELECT
+                    admin_id,
+                    email,
+                    account_status
+                FROM admin_accounts
+                WHERE admin_id = ?
+                  AND email = ?
+                LIMIT 1
+                """,
+                (
+                    replacement_admin_id,
+                    replacement_admin_email,
+                ),
+            ).fetchone()
+
+            if not replacement:
+                connection.rollback()
+                return jsonify(
+                    success=False,
+                    error="Protected replacement admin was not found.",
+                ), 409
+
+            if replacement["account_status"] != "ACTIVE":
+                connection.rollback()
+                return jsonify(
+                    success=False,
+                    error="Protected replacement admin is not active.",
+                ), 409
+
+            old_admin = connection.execute(
+                """
+                SELECT
+                    admin_id,
+                    email
+                FROM admin_accounts
+                WHERE admin_id = ?
+                  AND email = ?
+                LIMIT 1
+                """,
+                (
+                    old_admin_id,
+                    old_admin_email,
+                ),
+            ).fetchone()
+
+            if not old_admin:
+                connection.rollback()
+                return jsonify(
+                    success=False,
+                    error="Old admin removal target was not found.",
+                ), 404
+
+            result = connection.execute(
+                """
+                DELETE FROM admin_accounts
+                WHERE admin_id = ?
+                  AND email = ?
+                """,
+                (
+                    old_admin_id,
+                    old_admin_email,
+                ),
+            )
+
+            if result.rowcount != 1:
+                connection.rollback()
+                return jsonify(
+                    success=False,
+                    error="Old admin removal did not affect exactly one account.",
+                ), 409
+
+            connection.commit()
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to remove the old admin account.",
+        ), 503
+
+    return jsonify(
+        success=True,
+        message="Old admin account removed.",
+        admin_id=old_admin_id,
+        email=old_admin_email,
+    ), 200
+
+
 @app.route("/api/admin/login", methods=["POST"])
 def admin_login():
     origin_error = require_admin_same_origin()
