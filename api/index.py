@@ -1196,6 +1196,112 @@ def admin_provision():
     ), 201
 
 
+@app.route("/api/admin/reset-password", methods=["POST"])
+def admin_reset_password():
+    origin_error = require_admin_same_origin()
+    if origin_error:
+        return origin_error
+
+    reset_token = os.environ.get(
+        "FOOD_MARKET_ADMIN_RESET_TOKEN",
+        "",
+    ).strip()
+
+    supplied_token = request.headers.get(
+        "X-Admin-Reset-Token",
+        "",
+    ).strip()
+
+    if (
+        not reset_token
+        or not supplied_token
+        or not secrets.compare_digest(
+            supplied_token,
+            reset_token,
+        )
+    ):
+        return jsonify(
+            success=False,
+            error="Admin password reset is not authorized.",
+        ), 403
+
+    if not request.is_json:
+        return jsonify(
+            success=False,
+            error="Request body must be JSON.",
+        ), 400
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify(
+            success=False,
+            error="Invalid request body.",
+        ), 400
+
+    email = normalize_email(payload.get("email"))
+    password = payload.get("password")
+
+    if email != "foodmarket215@gmail.com":
+        return jsonify(
+            success=False,
+            error="Admin password reset target is invalid.",
+        ), 403
+
+    if not isinstance(password, str) or len(password) < 8:
+        return jsonify(
+            success=False,
+            error="Password must be at least 8 characters.",
+        ), 400
+
+    if len(password) > 128:
+        return jsonify(
+            success=False,
+            error="Password is too long.",
+        ), 400
+
+    password_hash = generate_password_hash(password)
+
+    try:
+        with connect_database() as connection:
+            result = connection.execute(
+                """
+                UPDATE admin_accounts
+                SET password_hash = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE admin_id = ?
+                  AND email = ?
+                """,
+                (
+                    password_hash,
+                    "FM-A-9400F8E8",
+                    email,
+                ),
+            )
+
+            if result.rowcount != 1:
+                connection.rollback()
+                return jsonify(
+                    success=False,
+                    error="Admin password reset target was not found.",
+                ), 404
+
+            connection.commit()
+
+    except sqlite3.Error:
+        return jsonify(
+            success=False,
+            error="Unable to reset the admin password.",
+        ), 503
+
+    return jsonify(
+        success=True,
+        message="Admin password updated.",
+        admin_id="FM-A-9400F8E8",
+        email=email,
+    ), 200
+
+
 @app.route("/api/admin/login", methods=["POST"])
 def admin_login():
     origin_error = require_admin_same_origin()
